@@ -2,13 +2,30 @@
 
 Design a font on your computer. Start from a preset, change proportions, refine individual letters and export a real font. No account, network connection or API key is required after setup.
 
-**Current status** · The local Python command-line editor is the first working prototype. It understands a [small English vocabulary](docs/prompts.md). The React editor, Tauri installers, saved projects and optional language models are on the [roadmap](docs/roadmap.md).
+**Current status** · The local React studio and CLI share a [small English vocabulary](docs/prompts.md), a Python compiler and [portable projects](docs/projects.md). Native desktop packaging and optional language models are on the [roadmap](docs/roadmap.md).
 
 [System design](docs/system-design.md) · [Issues](https://github.com/Dygitz/Typecraft/issues) · [Pull requests](https://github.com/Dygitz/Typecraft/pulls)
 
 ## Try it
 
-Start with Python 3.12 and Git. Clone this repository, then follow the [compiler setup](docs/compiler.md#developer-setup) in the same terminal. It installs the Python dependencies and sets the paths to two pinned source checkouts. From the Typecraft root, run
+Start with Python 3.12 and Git. Clone this repository, then follow the [compiler setup](docs/compiler.md#developer-setup) in the same terminal. It installs the Python dependencies and sets the paths to two pinned source checkouts. Keep that terminal open and run the commands below from the Typecraft root.
+
+### Local studio
+
+Install Node.js 24, then start the local preview.
+
+```sh
+npm --prefix frontend ci
+npm --prefix frontend run dev
+```
+
+Open the loopback address printed by Vite. Try `Create a geometric font called Vega`, then `Tilt the R by 12 degrees` and `Make it 10% wider`. Click the specimen to type your own sample. Select a letter in the grid to edit it, or use **History** to restore an earlier design.
+
+**Save project** downloads an editable `.typecraft` archive. Prompt text is optional. **Open** resumes the design and its history. **Export** downloads the displayed revision as a desktop TTF or a web WOFF2. Save before reloading or closing the tab. Sample text and zoom belong to the current view.
+
+Each tab runs its own [Python worker](docs/worker.md) through a loopback-only Vite bridge. To choose an interpreter, set `TYPECRAFT_PYTHON` to its absolute path. The static build alone has no worker connection.
+
+### Command line
 
 ```sh
 python -m typecraft
@@ -28,7 +45,7 @@ Make it 15% wider and slightly heavier
 /quit
 ```
 
-The tilt is reapplied when the base font gets wider. Use the TTF in desktop apps and the WOFF2 on the web. Choose a new filename for every export. A failed prompt leaves the last successful design available. **History stays in memory for this session.** Export before quitting.
+The tilt is reapplied when the base font gets wider. Use the TTF in desktop apps and the WOFF2 on the web. Choose a new filename for every export. A failed prompt leaves the last successful design available. Use `/save Orbit.typecraft` before quitting and `/open Orbit.typecraft` to resume.
 
 For a reproducible build, pass each instruction separately. This writes a single Regular face.
 
@@ -45,6 +62,15 @@ python -m unittest discover -s tests -v
 ```
 
 For a core-only run, set `PYTHONPATH=engine` and use the same command. Real font tests skip when upstream checkouts are missing. CI installs the dependencies and runs the real compiler.
+
+For the studio, keep the compiler environment active. After installing frontend dependencies, run the build and browser test.
+
+```sh
+cd frontend
+npm run build
+npx playwright install chromium --only-shell
+npm test
+```
 
 Contributors can pick [a roadmap issue](https://github.com/Dygitz/Typecraft/issues), include tests for the change and submit one focused pull request. Use synthetic project data and keep personal fonts, credentials and local builds out of commits.
 

@@ -1,0 +1,87 @@
+export interface FontDocument {
+  family: string
+  preset: string
+  design: Record<string, number | string>
+  overrides: { glyph: string; op: 'slant' | 'advance'; value: number }[]
+}
+
+export interface Input {
+  id: string
+  method: 'state' | 'prompt' | 'undo' | 'redo' | 'export' | 'cancel' | 'shutdown' | 'save' | 'open' | 'reset' | 'restore'
+  expectedRevision: number
+  revision?: number
+  includeChat?: boolean
+  prompt?: string
+  format?: 'ttf' | 'woff2'
+  targetId?: string
+  project?: string
+}
+
+export interface Result {
+  id: string
+  projectId: string
+  type: 'result'
+  revision: number
+  document: FontDocument
+  history: { revision: number; label: string }[]
+  canUndo: boolean
+  canRedo: boolean
+  font?: string
+  project?: string
+}
+
+type Progress = (stage: string) => void
+interface Pending {
+  resolve: (result: Result) => void
+  reject: (error: Error) => void
+  onProgress?: Progress
+}
+
+export class Client {
+  private socket: WebSocket
+  private pending = new Map<string, Pending>()
+
+  constructor() {
+    const token = document.querySelector<HTMLMetaElement>('meta[name="typecraft-session"]')?.content
+    if (!token) throw new Error('Start Typecraft with the local dev server.')
+    this.socket = new WebSocket(`ws://${location.host}/__typecraft`, token)
+    this.socket.onclose = event => this.rejectAll(event.reason || 'Engine disconnected. Reload to reconnect.')
+    this.socket.onmessage = event => {
+      const reply = JSON.parse(event.data)
+      const job = this.pending.get(reply.id)
+      if (!job || reply.projectId !== 'studio') return
+      if (reply.type === 'progress') {
+        job.onProgress?.(reply.stage)
+        return
+      }
+      this.pending.delete(reply.id)
+      if (reply.type === 'result') job.resolve(reply)
+      else job.reject(new Error(reply.message || 'The worker could not complete this request.'))
+    }
+  }
+
+  request(input: Input, onProgress?: Progress): Promise<Result> {
+    return new Promise((resolve, reject) => {
+      if (this.socket.readyState >= WebSocket.CLOSING) throw new Error('Engine disconnected. Reload to reconnect.')
+      if (this.pending.has(input.id)) throw new Error('This request is already running.')
+      const frame = JSON.stringify({ ...input, projectId: 'studio' })
+      if (new TextEncoder().encode(frame).length >= 8 * 1024 * 1024) {
+        throw new Error('Project exceeds the 8 MiB transport limit.')
+      }
+      this.pending.set(input.id, { resolve, reject, onProgress })
+      const send = () => this.socket.send(frame)
+      if (this.socket.readyState === WebSocket.OPEN) send()
+      else this.socket.addEventListener('open', send, { once: true })
+    })
+  }
+
+  private rejectAll(reason: string) {
+    for (const job of this.pending.values()) job.reject(new Error(reason))
+    this.pending.clear()
+  }
+
+  close() {
+    this.rejectAll('Session closed.')
+    this.socket.close()
+  }
+}
