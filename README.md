@@ -1,33 +1,52 @@
 # Typecraft
 
-Design a font on your own computer. Describe a starting point, refine the same letters over several turns, and export an installable font.
+Design a font on your computer. Start from a preset, change proportions, refine individual letters and export a real font. No account, network connection or API key is required after setup.
 
-**Early development.** The first milestone is a local Python editing loop. The React studio and Tauri installers are planned. There is no hosted service, account requirement or release to download yet.
+**Current status** · The local Python command-line editor is the first working prototype. It understands a [small English vocabulary](docs/prompts.md). The React editor, Tauri installers, saved projects and optional language models are on the [roadmap](docs/roadmap.md).
 
-## The interaction we're building
+[System design](docs/system-design.md) · [Issues](https://github.com/Dygitz/Typecraft/issues) · [Pull requests](https://github.com/Dygitz/Typecraft/pulls)
 
-> Create a geometric font called Orbit.
-> Tilt the R by 12 degrees.
-> Make it 15% wider and slightly heavier.
+## Try it
 
-The R should keep its tilt when the family changes. Undo should return to the previous version, and exporting should give you the font you just previewed.
+Start with Python 3.12 and Git. Clone this repository, then follow the [compiler setup](docs/compiler.md#developer-setup) in the same terminal. It installs the Python dependencies and sets the paths to two pinned source checkouts. From the Typecraft root, run
 
-[System design](docs/system-design.md) · [Roadmap](docs/roadmap.md) · [Open pull requests](https://github.com/Dygitz/Typecraft/pulls)
+```sh
+python -m typecraft
+```
+
+Try these lines one at a time. A successful edit prints the revised recipe after the font passes validation.
+
+```text
+Create a geometric font called Orbit
+Tilt the R by 12 degrees
+Make it 15% wider and slightly heavier
+/show
+/undo
+/redo
+/export Orbit.ttf
+/export Orbit.woff2
+/quit
+```
+
+The tilt is reapplied when the base font gets wider. Use the TTF in desktop apps and the WOFF2 on the web. Choose a new filename for every export. A failed prompt leaves the last successful design available. **History stays in memory for this session.** Export before quitting.
+
+For a reproducible build, pass each instruction separately. This writes a single Regular face.
+
+```sh
+python -m typecraft -p "Use rounded" -p "Rename it to Lumen" -p "Make it 5% narrower" -o Lumen.ttf
+```
 
 ## Development
 
-Use Python 3.12. The core document and offline prompt tests use the standard library. From a checkout with the relevant changes, run
+The [document](docs/document.md) and [prompt](docs/prompts.md) modules use the standard library. Run the tests from the repository root after the [compiler setup](docs/compiler.md#developer-setup).
 
 ```sh
-python -m venv .venv
-. .venv/bin/activate
-python -m pip install -e .
 python -m unittest discover -s tests -v
 ```
 
-Compiler integration tests also need local checkouts of the font engines and their Python dependencies. See [the compiler issue](https://github.com/Dygitz/Typecraft/issues/2) for that work. Check the test output for skipped integrations.
+For a core-only run, set `PYTHONPATH=engine` and use the same command. Real font tests skip when upstream checkouts are missing. CI installs the dependencies and runs the real compiler.
 
-Contributors can pick [a roadmap issue](https://github.com/Dygitz/Typecraft/issues), include tests for the change, and submit one focused pull request. Please use synthetic project data and keep personal fonts, credentials and local builds out of commits.
+Contributors can pick [a roadmap issue](https://github.com/Dygitz/Typecraft/issues), include tests for the change and submit one focused pull request. Use synthetic project data and keep personal fonts, credentials and local builds out of commits.
 
 ## Credits and license
 
