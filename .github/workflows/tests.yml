@@ -36,3 +36,16 @@ jobs:
         run: |
           python -c "import pc.build, fontcel.ufo"
           python -m unittest discover -s tests -v
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build the studio and exercise the local compiler in Chromium
+        working-directory: frontend
+        run: |
+          export PYTHONPATH="$GITHUB_WORKSPACE/vendor/punchcutter/skills/punchcutter/scripts:$GITHUB_WORKSPACE/vendor/fontcel"
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium --only-shell
+          npm test
