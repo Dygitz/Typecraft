@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 
+from . import project
 from .compiler import compile_font
 from .document import Document, History
 from .prompt import plan
@@ -23,13 +24,21 @@ class Session:
         operations = plan(text, current.to_dict())
         candidate = current.apply(operations)
         data = compile_font(candidate.to_dict())
-        self.history.apply(operations, expected_revision=revision)
+        self.history.apply(operations, expected_revision=revision, prompt=text)
         self._ttf = data
         return self.history.revision
 
     def move(self, *, redo: bool) -> None:
         action = self.history.redo if redo else self.history.undo
         action(expected_revision=self.history.revision)
+        self._ttf = None
+
+    def open(self, path: Path) -> None:
+        self.history = project.load(path)
+        self._ttf = None
+
+    def restore(self, revision: int) -> None:
+        self.history.restore(revision, expected_revision=self.history.revision)
         self._ttf = None
 
     def export(self, path: Path) -> None:
@@ -54,7 +63,8 @@ _HELP = """Enter an edit, for example:
   Make it 15% wider and slightly heavier
 
 /show   /undo   /redo   /export Orbit.ttf   /export Orbit.woff2   /quit
-History lasts for this session. Export to a new filename before quitting."""
+/save Orbit.typecraft   /open Orbit.typecraft   /restore 2
+Use /save-chat to include successful prompts. Save before opening another project."""
 
 
 def interactive(session: Session) -> int:
@@ -72,12 +82,26 @@ def interactive(session: Session) -> int:
             if line == "/help":
                 print(_HELP)
                 continue
-            if line.startswith("/export "):
+            command, _, argument = line.partition(" ")
+            if command in ("/save", "/save-chat", "/save-dir", "/open", "/restore"):
+                if not argument.strip():
+                    raise ValueError(f"Missing argument for {command}")
+                if command == "/restore":
+                    session.restore(int(argument))
+                elif command == "/open":
+                    session.open(Path(argument.strip()).expanduser())
+                else:
+                    path = Path(argument.strip()).expanduser()
+                    project.save(path, session.history, directory=command == "/save-dir",
+                                 include_chat=command == "/save-chat")
+                    print(f"Saved revision {session.history.revision} to {path}")
+                    continue
+            elif line.startswith("/export "):
                 path = Path(line[8:].strip()).expanduser()
                 session.export(path)
                 print(f"Exported revision {session.history.revision} to {path}")
                 continue
-            if line in ("/undo", "/redo"):
+            elif line in ("/undo", "/redo"):
                 session.move(redo=line == "/redo")
             elif line != "/show":
                 if line.startswith("/"):

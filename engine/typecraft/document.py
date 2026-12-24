@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Mapping
+from copy import deepcopy
 from dataclasses import dataclass, field
 from threading import Lock
 from types import MappingProxyType
@@ -162,7 +163,43 @@ class History:
         self._versions = [document]
         self._undo: list[Document] = []
         self._redo: list[Document] = []
+        self._events: list[dict] = []
+        self._prompts: dict[int, str] = {}
         self._lock = Lock()
+
+    @property
+    def can_undo(self) -> bool:
+        return bool(self._undo)
+
+    @property
+    def can_redo(self) -> bool:
+        return bool(self._redo)
+
+    def peek_undo(self) -> Document:
+        with self._lock:
+            if not self._undo:
+                raise ValueError("Nothing to undo")
+            return self._undo[-1]
+
+    def peek_redo(self) -> Document:
+        with self._lock:
+            if not self._redo:
+                raise ValueError("Nothing to redo")
+            return self._redo[-1]
+
+    def snapshot(self, *, include_chat: bool = False) -> dict:
+        """Return one consistent copy of the replay log and its initial document."""
+        with self._lock:
+            result = {
+                "initial": self.at(0).to_dict(),
+                "revision": self.revision,
+                "events": deepcopy(self._events),
+            }
+            if include_chat:
+                result["chat"] = [
+                    {"revision": rev, "prompt": text} for rev, text in self._prompts.items()
+                ]
+            return result
 
     @property
     def current(self) -> Document:
@@ -183,14 +220,38 @@ class History:
                 f"Expected revision {expected}, current revision is {self.revision}"
             )
 
-    def apply(self, operations: list[Operation], *, expected_revision: int) -> Document:
+    def _append(self, candidate: Document, event: dict) -> Document:
+        if candidate != self.current:
+            self._undo.append(self.current)
+            self._redo.clear()
+            self._versions.append(candidate)
+            self._events.append(event)
+        return self.current
+
+    def reset(self, *, expected_revision: int) -> Document:
+        """Start again from the studio defaults, retaining an undo point."""
         with self._lock:
             self._check(expected_revision)
-            candidate = self.current.apply(operations)
-            if candidate != self.current:
-                self._undo.append(self.current)
-                self._redo.clear()
-                self._versions.append(candidate)
+            return self._append(Document("Orbit"), {"action": "reset"})
+
+    def restore(self, revision: int, *, expected_revision: int) -> Document:
+        """Make an earlier snapshot current while retaining the existing history."""
+        with self._lock:
+            self._check(expected_revision)
+            return self._append(self.at(revision), {"action": "restore", "revision": revision})
+
+    def apply(
+        self, operations: list[Operation], *, expected_revision: int, prompt: str | None = None
+    ) -> Document:
+        with self._lock:
+            self._check(expected_revision)
+            if prompt is not None and (not isinstance(prompt, str) or len(prompt) > 500):
+                raise ValueError("Invalid prompt")
+            batch = deepcopy(operations)
+            candidate = self.current.apply(batch)
+            self._append(candidate, {"action": "apply", "operations": batch})
+            if prompt is not None and self.revision != expected_revision:
+                self._prompts[self.revision] = prompt
             return self.current
 
     def _move(self, expected: int, source: list[Document], dest: list[Document]) -> Document:
@@ -200,6 +261,7 @@ class History:
                 raise ValueError("No revision in that direction")
             dest.append(self.current)
             self._versions.append(source.pop())
+            self._events.append({"action": "undo" if source is self._undo else "redo"})
             return self.current
 
     def undo(self, *, expected_revision: int) -> Document:
