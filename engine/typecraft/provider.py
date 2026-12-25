@@ -1,5 +1,6 @@
 """Optional chat-completions planner. Offline editing never calls this module."""
 
+import base64
 import hashlib
 import http.client
 import json
@@ -278,16 +279,28 @@ def plan(prompt: str, snapshot: dict, config: dict, *, cancelled=lambda: False) 
     return _parse(result, document)
 
 
-def _complete(config: dict, system: str, context: dict, *, cancelled) -> dict:
+def _png_url(png: bytes) -> str:
+    """Accept only bounded, inline specimen data. No external image URLs."""
+    if (not isinstance(png, bytes) or len(png) > 2 * 1024 * 1024
+            or not png.startswith(b"\x89PNG\r\n\x1a\n")):
+        raise ProviderError("Use a PNG specimen up to 2 MiB.")
+    return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+
+
+def _complete(config: dict, system: str, context: dict, *, cancelled, png: bytes | None = None) -> dict:
     """Shared transport. Each planner must validate its own response schema."""
     url = _validate(config)
     prompt = context["prompt"]
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 500:
         raise ProviderError("Enter a prompt of 1–500 characters.")
+    content = json.dumps(context, allow_nan=False)
+    if png is not None:
+        content = [{"type": "text", "text": content},
+                   {"type": "image_url", "image_url": {"url": _png_url(png)}}]
     payload = {
         "model": config["model"],
         "messages": [{"role": "system", "content": system},
-                     {"role": "user", "content": json.dumps(context, allow_nan=False)}],
+                     {"role": "user", "content": content}],
     }
     if (config["endpoint"] == "https://api.groq.com/openai/v1/chat/completions"
             and config["model"] in {"openai/gpt-oss-120b", "openai/gpt-oss-20b"}):
