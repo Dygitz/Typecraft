@@ -1,5 +1,9 @@
 # Portable projects
 
+For original glyphs from the [prompt-to-proof CLI](proof.md), use [generated projects and follow-up edits](revise.md). Those projects use format version 4 and currently open in the revision CLI.
+
+## Preset projects
+
 Use one session to save a design, experiment and recover an earlier snapshot.
 
 ```text

@@ -9,10 +9,12 @@ from tempfile import NamedTemporaryFile
 from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
 from zlib import error as ZlibError
 
-from .document import Document, History
+from .document import Document, History, StaleRevision
 from .prompt import plan
+from .vector_history import VectorHistory
 
 VERSION = 3
+VECTOR_VERSION = 4
 MAX_BYTES = 2 * 1024 * 1024
 MAX_EVENTS = 1024
 _MANIFEST = "manifest.json"
@@ -29,22 +31,29 @@ def _unique(pairs):
     return result
 
 
-def _replay(data: bytes) -> History:
+def _replay(data: bytes, *, allow_generated=False) -> History | VectorHistory:
     try:
         obj = json.loads(data.decode("utf-8"), object_pairs_hook=_unique)
     except RecursionError as exc:
         raise ValueError("Project nesting too deep") from exc
     if not isinstance(obj, dict) or type(obj.get("version")) is not int:
         raise ValueError("Missing Typecraft schema version")
-    if obj["version"] not in (1, 2, VERSION):
+    generated = obj["version"] == VECTOR_VERSION
+    if generated and not allow_generated:
+        raise ValueError("Open generated project version 4 with python -m typecraft.revise")
+    if not generated and obj["version"] not in (1, 2, VERSION):
         raise ValueError(f"Unsupported Typecraft schema version {obj['version']}")
-    fields = {"version", "engines", "initial", "events", "revision"}
-    if obj.keys() - {"chat"} != fields or obj["engines"] != _ENGINES:
-        raise ValueError("Unexpected project fields or incompatible engine versions")
-    events = obj["events"]
+    if obj.get("engines") != _ENGINES:
+        raise ValueError("Incompatible engine versions")
+    events = obj.get("events")
     if (not isinstance(events, list) or len(events) > MAX_EVENTS
-            or type(obj["revision"]) is not int or obj["revision"] != len(events)):
+            or type(obj.get("revision")) is not int or obj["revision"] != len(events)):
         raise ValueError("Invalid revision count")
+    if generated:
+        return VectorHistory.replay(obj)
+    fields = {"version", "engines", "initial", "events", "revision"}
+    if obj.keys() - {"chat"} != fields:
+        raise ValueError("Unexpected project fields")
     history = History(Document.from_dict(obj["initial"]))
     if obj["version"] < 3 and history.current.decorations:
         raise ValueError("Decorations require project version 3")
@@ -97,16 +106,17 @@ def _replay(data: bytes) -> History:
     return history
 
 
-def _manifest(history: History, include_chat: bool) -> bytes:
-    obj = {"version": VERSION, "engines": _ENGINES, **history.snapshot(include_chat=include_chat)}
+def _manifest(history: History | VectorHistory, include_chat: bool) -> bytes:
+    version = VECTOR_VERSION if isinstance(history, VectorHistory) else VERSION
+    obj = {"version": version, "engines": _ENGINES, **history.snapshot(include_chat=include_chat)}
     data = json.dumps(obj, separators=(",", ":"), allow_nan=False).encode("utf-8")
     if len(data) > MAX_BYTES:
         raise ValueError("Project manifest exceeds 2 MiB")
-    _replay(data)
+    _replay(data, allow_generated=True)
     return data
 
 
-def dumps(history: History, *, include_chat: bool = False) -> bytes:
+def dumps(history: History | VectorHistory, *, include_chat: bool = False) -> bytes:
     """Serialize a validated history. Omit prompts unless explicitly requested."""
     buffer = io.BytesIO()
     with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:
@@ -116,7 +126,7 @@ def dumps(history: History, *, include_chat: bool = False) -> bytes:
     return buffer.getvalue()
 
 
-def loads(data: bytes) -> History:
+def loads(data: bytes, *, allow_generated=False) -> History | VectorHistory:
     if not isinstance(data, bytes) or len(data) > MAX_BYTES:
         raise ValueError("Expected at most 2 MiB of project bytes")
     try:
@@ -131,25 +141,30 @@ def loads(data: bytes) -> History:
             manifest = archive.read(entry)
     except (BadZipFile, ZlibError, RuntimeError, EOFError) as exc:
         raise ValueError("Invalid Typecraft ZIP archive") from exc
-    return _replay(manifest)
+    return _replay(manifest, allow_generated=allow_generated)
 
 
-def load(path: Path) -> History:
-    """Read an archive or its unpacked manifest without following entry links."""
-    directory = path.is_dir()
-    source = path / _MANIFEST if directory else path
+def read_bytes(source: Path) -> bytes:
     if source.is_symlink() or not source.is_file():
         raise ValueError("Expected a regular project file or manifest")
     with source.open("rb") as stream:
         data = stream.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise ValueError("Project exceeds 2 MiB")
-    return _replay(data) if directory else loads(data)
+    return data
 
 
-def save(path: Path, history: History, *, directory: bool = False,
-         include_chat: bool = False) -> None:
-    """Publish a complete archive or directory manifest with a single rename."""
+def load(path: Path, *, allow_generated=False) -> History | VectorHistory:
+    """Read an archive or its unpacked manifest without following entry links."""
+    if path.is_dir():
+        return _replay(read_bytes(path / _MANIFEST), allow_generated=allow_generated)
+    return loads(read_bytes(path), allow_generated=allow_generated)
+
+
+def save(path: Path, history: History | VectorHistory, *, directory: bool = False,
+         include_chat: bool = False, expected_bytes: bytes | None = None,
+         exclusive: bool = False) -> None:
+    """Publish a complete archive or directory manifest in one filesystem operation."""
     if path.is_symlink():
         raise ValueError("Choose a project destination without a symbolic link")
     if directory:
@@ -163,8 +178,11 @@ def save(path: Path, history: History, *, directory: bool = False,
         target = path
     if target.is_symlink():
         raise ValueError("Cannot overwrite a symbolic link")
-    if target.exists():
-        load(path)  # Refuse to clobber corrupt data or a newer schema.
+    if target.exists() and not exclusive:
+        # Refuse to clobber corrupt data or a different project kind.
+        previous = load(path, allow_generated=isinstance(history, VectorHistory))
+        if type(previous) is not type(history):
+            raise ValueError("Cannot replace a different kind of project")
     with NamedTemporaryFile(dir=target.parent, delete=False) as tmp:
         name = Path(tmp.name)
         try:
@@ -172,6 +190,12 @@ def save(path: Path, history: History, *, directory: bool = False,
             tmp.flush()
             os.fsync(tmp.fileno())
             tmp.close()
-            os.replace(name, target)
+            if expected_bytes is not None and read_bytes(target) != expected_bytes:
+                raise StaleRevision("The project changed on disk. Reopen and retry.")
+            if exclusive:
+                # Publish the fully written file only if the path is still unused.
+                os.link(name, target)
+            else:
+                os.replace(name, target)
         finally:
             name.unlink(missing_ok=True)
