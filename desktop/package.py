@@ -1,4 +1,5 @@
 """Build and test one native package on its target OS. No publishing credentials."""
+import argparse
 import hashlib
 import json
 import os
@@ -23,7 +24,7 @@ TARGETS = {
 
 
 def output(*args):
-    return subprocess.check_output(args, cwd=HERE, text=True, encoding="utf-8").strip()
+    return subprocess.check_output(args, cwd=HERE, text=True, encoding="utf-8", timeout=150).strip()
 
 
 def run(*args, **kwargs):
@@ -36,7 +37,7 @@ def digest(path):
 
 
 def licenses(target):
-    packages = json.loads(output("cargo", "metadata", "--format-version", "1",
+    packages = json.loads(output("cargo", "metadata", "--offline", "--format-version", "1",
                                  "--locked", "--filter-platform", target))["packages"]
     entries = []
     for p in packages:
@@ -85,7 +86,7 @@ def test_app(exe, working):
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("PYTHON", "VIRTUAL_ENV", "GITHUB_", "ACTIONS_"))}
     result = subprocess.run([exe, "--smoke-test"], cwd=working, env=env, timeout=240,
-                            stdout=subprocess.PIPE, check=True)
+                            stdout=subprocess.DEVNULL if sys.platform == "win32" else subprocess.PIPE, check=True)
     # Windows GUI applications have no console. The smoke command exits
     # nonzero on failure. On macOS also require the explicit success marker.
     if sys.platform != "win32" and b"TYPECRAFT_SMOKE_OK" not in result.stdout:
@@ -121,6 +122,9 @@ def bundle(package):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--step", choices=("freeze", "worker", "compile", "bundle", "all"), default="all")
+    step = parser.parse_args().step
     target = next(s.split()[1] for s in output("rustc", "-vV").splitlines() if s.startswith("host:"))
     label, suffix, _ = TARGETS[target]
     info = metadata(target)
@@ -128,12 +132,20 @@ def main():
     stem = f"Typecraft-{info['version']}-{label}"
     OUT.mkdir(exist_ok=True)
     worker = HERE / "binaries" / ("typecraft-worker-" + target + (".exe" if sys.platform == "win32" else ""))
-    run(sys.executable, "worker/build.py", "--output", worker)
-    licenses(target)
+    if step in ("freeze", "all"):
+        run(sys.executable, "worker/build.py", "--output", worker)
+    if step in ("worker", "all"):
+        run(sys.executable, "-u", "worker/smoke.py", worker)
+    if step in ("freeze", "worker"):
+        return
     build_info = NOTICES / "build.txt"
-    build_info.write_text(json.dumps(info, sort_keys=True, indent=2) + "\n", encoding="utf-8", newline="\n")
-    run(sys.executable, "worker/smoke.py", worker)
-    run("cargo", "build", "--release", "--locked")
+    if step in ("compile", "all"):
+        run("cargo", "fetch", "--target", target, "--locked")
+        licenses(target)
+        build_info.write_text(json.dumps(info, sort_keys=True, indent=2) + "\n", encoding="utf-8", newline="\n")
+        run("cargo", "build", "--release", "--locked")
+    if step == "compile":
+        return
     assets = [OUT / (stem + suffix), OUT / (stem + ".json")]
     bundle(assets[0])
     shutil.copyfile(build_info, assets[1])

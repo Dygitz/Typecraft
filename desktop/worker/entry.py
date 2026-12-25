@@ -20,6 +20,9 @@ def sanitizer_path():
 
 
 def main():
+    if os.environ.get("TYPECRAFT_WORKER_DIAGNOSTICS") == "1":
+        import faulthandler
+        faulthandler.dump_traceback_later(90, exit=True)
     if sys.platform == "linux":
         # The one-file loader supervises the Python process. Don't leave the
         # latter running if the desktop has to kill an unresponsive loader.

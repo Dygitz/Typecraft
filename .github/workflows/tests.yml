@@ -103,11 +103,22 @@ jobs:
         with:
           workspaces: desktop
           cache-on-failure: true
-      - name: Freeze worker, build package and exercise native exports
+      - name: Freeze Python and native font dependencies
+        timeout-minutes: 8
         run: |
           "$BUILD_PYTHON" -m pip install -r requirements-engine.txt -r requirements-provider.txt -r desktop/worker/requirements.txt
-          "$BUILD_PYTHON" desktop/package.py
+          "$BUILD_PYTHON" desktop/package.py --step freeze
+      - name: Exercise the frozen compiler, reopen and export
+        timeout-minutes: 7
+        run: '"$BUILD_PYTHON" desktop/package.py --step worker'
+      - name: Build and test the locked release host
+        timeout-minutes: 16
+        run: |
+          "$BUILD_PYTHON" desktop/package.py --step compile
           cargo test --release --locked --manifest-path desktop/Cargo.toml
+      - name: Package the release and check native launch
+        timeout-minutes: 6
+        run: '"$BUILD_PYTHON" desktop/package.py --step bundle'
       - name: Run the installed studio offline without system Python
         if: runner.os == 'Linux'
         run: |

@@ -14,9 +14,9 @@ from threading import Timer
 
 def smoke(executable):
     with TemporaryDirectory(prefix="typecraft-test-") as directory:
-        env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR") if k in os.environ}
+        env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR", "COMSPEC", "SYSTEMDRIVE", "PATHEXT") if k in os.environ}
         if sys.platform == "win32":
-            env.update(USERPROFILE=directory, LOCALAPPDATA=directory, APPDATA=directory)
+            env.update(TYPECRAFT_WORKER_DIAGNOSTICS="1", USERPROFILE=directory, LOCALAPPDATA=directory, APPDATA=directory)
         env.update(HOME=directory, TMPDIR=directory, TEMP=directory, TMP=directory,
                    PATH=directory, OPENBLAS_NUM_THREADS="1")
 
@@ -28,8 +28,14 @@ def smoke(executable):
                 text=True, encoding="utf-8",
             )
 
+        def stop_tree(proc):
+            if proc.poll() is None and sys.platform == "win32":
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], check=False)
+            if proc.poll() is None:
+                proc.kill()
+
         with launch() as proc:
-            timer = Timer(240, proc.kill)
+            timer = Timer(240, stop_tree, args=(proc,))
             timer.start()
             try:
                 exercise(proc)
@@ -60,7 +66,9 @@ def smoke(executable):
 
 def exercise(proc):
     def request(method, rev, **params):
+
         frame = dict(id=method, method=method, projectId="smoke", expectedRevision=rev, **params)
+        print(f"Testing {method} at revision {rev}", flush=True)
         print(json.dumps(frame), file=proc.stdin, flush=True)
         for line in proc.stdout:
             event = json.loads(line)
