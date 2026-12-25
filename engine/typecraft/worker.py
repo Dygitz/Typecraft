@@ -17,6 +17,7 @@ from .prompt import plan
 MAX_FRAME = 8 * 1024 * 1024
 _BASE = {"id", "projectId", "method", "expectedRevision"}
 _PARAMS = {
+    "drawing": {"glyph", "drawing"},
     "model": {"prompt", "provider"}, "credential": {"provider", "secret"},
     "state": set(), "prompt": {"prompt"}, "export": {"format"},
     "undo": set(), "redo": set(), "restore": {"revision"}, "reset": set(),
@@ -45,6 +46,8 @@ def _validate(r: dict) -> None:
         raise ValueError("Expected base64 project data")
     if method == "save" and type(r.get("includeChat", False)) is not bool:
         raise ValueError("Expected boolean includeChat")
+    if method == "drawing" and "drawing" not in r:
+        raise ValueError("Supply a drawing or explicitly unlock with null")
     if method == "restore" and type(r.get("revision")) is not int:
         raise ValueError("Expected revision")
 
@@ -72,6 +75,7 @@ class Worker:
         self._seen = deque(maxlen=1024)
         self._pending = None
         self._proof = None
+        self._glyphs = {}
         self.closed = False
 
     def _result(self, **fields) -> dict:
@@ -144,7 +148,7 @@ class Worker:
                     return reply(self._result(project=_encode(data)))
                 fmt = r.get("format", "ttf")
                 if method == "export" and fmt == "ttf" and self._proof is not None:
-                    return reply(self._result(font=self._proof, format="ttf"))
+                    return reply(self._result(font=self._proof, format="ttf", glyphs=self._glyphs))
                 if method == "export" and self._pending:
                     return reply(self._error("BUSY", "Wait for the active build or cancel it"))
 
@@ -177,6 +181,9 @@ class Worker:
                 self.history = loaded
 
             return loaded.current, replace
+        if method == "drawing":
+            ops = [{"op": "drawing", "glyph": r.get("glyph"), "drawing": r["drawing"]}]
+            return h.current.apply(ops), lambda: h.apply(ops, expected_revision=rev)
         if method == "prompt":
             text = r.get("prompt")
             ops = plan(text, h.current.to_dict())
@@ -214,7 +221,9 @@ class Worker:
                 def commit():
                     self.history.apply(ops, expected_revision=r["expectedRevision"])
 
-            data = _encode(self._compiler(candidate.to_dict(), fmt))
+            glyphs = {}
+            options = {"glyphs": glyphs} if self._compiler is compile_font and fmt == "ttf" else {}
+            data = _encode(self._compiler(candidate.to_dict(), fmt, **options))
         except Exception as exc:
             with self._lock:
                 if self._pending is job:
@@ -233,7 +242,8 @@ class Worker:
                 return job.reply(self._error("STALE_REVISION", str(exc)))
             if fmt == "ttf":
                 self._proof = data
-            job.reply(self._result(font=data, format=fmt))
+                self._glyphs = glyphs
+            job.reply(self._result(font=data, format=fmt, glyphs=glyphs))
 
     def close(self, *, drain=False) -> None:
         with self._lock:

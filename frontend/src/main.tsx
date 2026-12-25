@@ -146,7 +146,7 @@ function Studio() {
         </div>
       </aside>
       <Specimen snapshot={s} selected={selected} select={setSelected} />
-      <Inspector disabled={disabled} doc={s?.document} send={send} selected={selected}
+      <Inspector snapshot={s} run={run} disabled={disabled} doc={s?.document} send={send} selected={selected}
         reset={() => run({ method: 'reset' })} />
     </div>
     {(error || notice) && <div className="toast" role={error ? 'alert' : 'status'}>

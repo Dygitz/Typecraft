@@ -1,3 +1,5 @@
+import { GlyphEditor } from './GlyphEditor'
+import type { Snapshot, useSession } from './session'
 import { useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { track } from './Specimen'
@@ -45,7 +47,9 @@ function Slider({ control, current, send }: {
   </label>
 }
 
-export function Inspector({ doc, send, reset, disabled, selected }: {
+export function Inspector({ snapshot, run, doc, send, reset, disabled, selected }: {
+  snapshot: Snapshot | null
+  run: ReturnType<typeof useSession>['run']
   doc?: FontDocument; send: (text: string) => void; reset: () => void; disabled: boolean; selected: string
 }) {
   const preset = doc?.preset ?? 'geometric'
@@ -72,6 +76,8 @@ export function Inspector({ doc, send, reset, disabled, selected }: {
       </div>
       {/^[A-Za-z]$/.test(selected) && <div className="variant">
         Selected letter · {selected}
+        {snapshot && <GlyphEditor key={selected + ':' + snapshot.revision} glyph={selected}
+          glyphs={snapshot.glyphs} disabled={disabled} run={run} />}
         <button className="suggest" onClick={() => send('Tilt the ' + selected + ' by 5 degrees')}>Tilt {selected} by 5°</button>
         <button className="suggest" onClick={() => send('Add 10 units after ' + selected)}>Add 10 units after {selected}</button>
       </div>}

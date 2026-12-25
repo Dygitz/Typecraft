@@ -6,6 +6,8 @@ import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from .glyphs import apply_drawings, locks_from_dict
+
 _PRESETS = (
     "geometric", "grotesque", "humanist", "rounded",
     "slab", "technical", "condensed", "contrast",
@@ -34,7 +36,7 @@ def _prepare(document: dict) -> tuple[dict, list[dict]]:
     # Punchcutter accepts arbitrary Python source paths in its native spec.
     # Only synthesize known fields, even for documents loaded from disk.
     if not isinstance(document, dict) or document.keys() - {
-        "family", "preset", "design", "overrides"
+        "family", "preset", "design", "overrides", "locks"
     }:
         raise ValueError("Expected a Typecraft design object")
     family = document.get("family")
@@ -97,8 +99,8 @@ def _normalize_groups(ufo_dir: Path) -> None:
     kern_path.write_bytes(plistlib.dumps(updated))
 
 
-def _render(spec: dict, overrides: list[dict], format: str) -> bytes:
-    from fontcel import edits, font, ufo, validate
+def _render(spec, overrides, format, locks, glyphs) -> bytes:
+    from fontcel import font, ufo, validate
     from fontcel.opentype import find_ots_sanitize
     from pc.build import build
 
@@ -114,18 +116,7 @@ def _render(spec: dict, overrides: list[dict], format: str) -> bytes:
         _normalize_groups(source)
         family = ufo.decode(source)
 
-    # Import allocates new IDs. Resolve each character against this build.
-    ids = {glyph.char: glyph.id for glyph in family.glyphs if glyph.char}
-    ops = []
-    for edit in overrides:
-        glyph = ids[edit["glyph"]]
-        if edit["op"] == "slant":
-            ops.append({"op": "transform", "glyph": glyph, "slant_degrees": edit["value"]})
-        else:
-            ops.append({"op": "metrics", "glyph": glyph, "advance_delta": edit["value"]})
-    if ops:
-        family = edits.apply_batch(family, ops).family
-
+    family = apply_drawings(family, overrides, locks, glyphs)
     data = font.font_bytes(family, format)
     report = validate.validate_bytes(data, run_ots=True, run_external=False)
     if not report["ok"]:
@@ -134,7 +125,7 @@ def _render(spec: dict, overrides: list[dict], format: str) -> bytes:
     return data
 
 
-def compile_font(document: dict, format: str = "ttf") -> bytes:
+def compile_font(document: dict, format: str = "ttf", *, glyphs: dict | None = None) -> bytes:
     """Return validated TTF or WOFF2 bytes. Call off the UI thread.
 
     Invalid input raises ValueError. Dependency and generation failures raise
@@ -143,8 +134,9 @@ def compile_font(document: dict, format: str = "ttf") -> bytes:
     if format not in ("ttf", "woff2"):
         raise ValueError("Supported formats are ttf and woff2")
     spec, overrides = _prepare(document)
+    locks = locks_from_dict(document.get("locks", {}), len(overrides))
     try:
-        return _render(spec, overrides, format)
+        return _render(spec, overrides, format, locks, glyphs)
     except ImportError as exc:
         raise RuntimeError("Install the engine as described in docs/compiler.md") from exc
     except RuntimeError:

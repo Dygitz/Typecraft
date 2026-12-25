@@ -12,7 +12,7 @@ from zlib import error as ZlibError
 from .document import Document, History
 from .prompt import plan
 
-VERSION = 1
+VERSION = 2
 MAX_BYTES = 2 * 1024 * 1024
 MAX_EVENTS = 1024
 _MANIFEST = "manifest.json"
@@ -36,7 +36,7 @@ def _replay(data: bytes) -> History:
         raise ValueError("Project nesting too deep") from exc
     if not isinstance(obj, dict) or type(obj.get("version")) is not int:
         raise ValueError("Missing Typecraft schema version")
-    if obj["version"] != VERSION:
+    if obj["version"] not in (1, VERSION):
         raise ValueError(f"Unsupported Typecraft schema version {obj['version']}")
     fields = {"version", "engines", "initial", "events", "revision"}
     if obj.keys() - {"chat"} != fields or obj["engines"] != _ENGINES:
@@ -46,6 +46,8 @@ def _replay(data: bytes) -> History:
             or type(obj["revision"]) is not int or obj["revision"] != len(events)):
         raise ValueError("Invalid revision count")
     history = History(Document.from_dict(obj["initial"]))
+    if obj["version"] == 1 and history.current.locks:
+        raise ValueError("Drawings require project version 2")
     chat = obj.get("chat", [])
     if not isinstance(chat, list) or len(chat) > len(events):
         raise ValueError("Invalid project chat")
@@ -63,6 +65,10 @@ def _replay(data: bytes) -> History:
             raise ValueError("Invalid project event")
         if event.keys() == {"action", "operations"} and event["action"] == "apply":
             operations = event["operations"]
+            if obj["version"] == 1 and isinstance(operations, list) and any(
+                isinstance(op, dict) and op.get("op") == "drawing" for op in operations
+            ):
+                raise ValueError("Drawings require project version 2")
             # Only a successful offline edit may supply chat. Never persist a raw
             # transcript containing configuration, paths or failed instructions.
             if prompt is not None and plan(prompt, history.current.to_dict()) != operations:
@@ -87,7 +93,7 @@ def _replay(data: bytes) -> History:
 
 def _manifest(history: History, include_chat: bool) -> bytes:
     obj = {"version": VERSION, "engines": _ENGINES, **history.snapshot(include_chat=include_chat)}
-    data = json.dumps(obj, indent=2, allow_nan=False).encode("utf-8")
+    data = json.dumps(obj, separators=(",", ":"), allow_nan=False).encode("utf-8")
     if len(data) > MAX_BYTES:
         raise ValueError("Project manifest exceeds 2 MiB")
     _replay(data)
