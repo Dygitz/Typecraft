@@ -65,6 +65,35 @@ class WorkerProviderTests(unittest.TestCase):
             self.assertEqual(current["revision"], 1)
             self.assertFalse(current["document"]["design"])
 
+    def test_groq_theme_example_and_follow_up_preserve_revision_on_rejected_edit(self):
+        config = dict(kind="cloud", model="openai/gpt-oss-120b",
+                      endpoint="https://api.groq.com/openai/v1/chat/completions")
+        prompt = "make a halloween font"
+
+        def completion(url, body, headers):
+            payload = json.loads(body)
+            system, user = payload["messages"]
+            self.assertEqual(json.loads(user["content"])["prompt"], prompt)
+            # Replay the example actually sent to the model through the worker.
+            text = system["content"]
+            example, _ = json.JSONDecoder().raw_decode(text[text.index('{"operations":[{'):])
+            if json.loads(user["content"])["design"]:
+                example["operations"].append({"op": "set", "key": "width", "value": 50})
+            choice = {"finish_reason": "stop", "message": {"content": json.dumps(example)}}
+            return 200, json.dumps({"choices": [choice]}).encode()
+
+        with patch.object(provider, "_key", return_value="dummy"), \
+                patch.object(provider, "_post", side_effect=completion) as post:
+            edited = self.result(self.send("model", provider=config, prompt=prompt))
+            self.assertEqual(edited["document"]["preset"], "contrast")
+            self.assertEqual(edited["document"]["design"]["width"], 0.82)
+            rejected = self.result(self.send("model", 1, provider=config, prompt=prompt))
+            self.assertEqual(rejected["code"], "PROVIDER_FAILED")
+            self.assertEqual(post.call_count, 2)
+        state = self.result(self.send("state", 1))
+        self.assertEqual(state["document"], edited["document"])
+        self.assertEqual(state["revision"], 1)
+
     def test_worker_never_echoes_keychain_errors(self):
         with patch.object(provider, "credential", side_effect=RuntimeError("fake-secret")):
             reply = self.result(self.send("credential", provider=CONFIG, secret="fake-secret"))
