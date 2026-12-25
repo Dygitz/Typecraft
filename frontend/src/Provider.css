@@ -1,0 +1,29 @@
+.ask-model { align-self: flex-start; margin: 6px 15px 0; font-size: 14px }
+.ask-model svg { color: var(--orange); width: 16px }
+.provider {
+  color: var(--ink);
+  width: min(440px, 94vw);
+  max-height: 92dvh;
+  padding: 0 22px 8px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.provider::backdrop { background: #201e1a66 }
+.provider .row { position: sticky; top: 0; background: white; z-index: 1 }
+.provider fieldset { font-size: 14px; line-height: 1.4 }
+.provider .choices button { font-size: 14px; padding: 7px }
+.provider label, .provider .outgoing, .provider .primary { display: block; margin-top: 12px }
+.provider input, .provider textarea {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  padding: 8px;
+  resize: vertical;
+  border: 1px solid #c9c7c3;
+  border-radius: 6px;
+}
+.provider .key-actions { display: flex; justify-content: space-between; font-size: 13px }
+.provider .outgoing { padding: 12px; background: var(--canvas); border-radius: 8px; font-size: 13px }
+.provider p { margin-top: 6px }
+.provider code { display: block; margin-top: 8px; overflow-wrap: anywhere }
+.provider .primary { width: 100% }

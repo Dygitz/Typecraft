@@ -1,3 +1,5 @@
+import type { ProviderConfig } from './Provider'
+
 export interface FontDocument {
   family: string
   preset: string
@@ -7,10 +9,12 @@ export interface FontDocument {
 
 export interface Input {
   id: string
-  method: 'state' | 'prompt' | 'undo' | 'redo' | 'export' | 'cancel' | 'shutdown' | 'save' | 'open' | 'reset' | 'restore'
+  method: 'model' | 'credential' | 'state' | 'prompt' | 'undo' | 'redo' | 'export' | 'cancel' | 'shutdown' | 'save' | 'open' | 'reset' | 'restore'
   expectedRevision: number
   revision?: number
   includeChat?: boolean
+  provider?: ProviderConfig
+  secret?: string
   prompt?: string
   format?: 'ttf' | 'woff2'
   targetId?: string
