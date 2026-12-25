@@ -1,0 +1,21 @@
+.drawing-status { display: flex; gap: 7px; align-items: center; margin-top: 10px; color: #a1350a; font-size: 13px }
+.drawing-status svg { width: 15px; height: 15px; flex: none }
+.drawing-window { width: min(850px, 96vw); max-height: 94dvh; color: var(--ink); border: 1px solid var(--line); padding: clamp(14px, 2vw, 26px); border-radius: 14px; box-shadow: 0 15px 60px #140d0433 }
+.drawing-window::backdrop { background: #20181066 }
+.drawing-title, .drawing-actions { display: flex; gap: 12px; justify-content: space-between; align-items: center; flex-wrap: wrap }
+.drawing-window p { line-height: 1.5; margin: 14px 0; color: var(--muted); font-size: 14px }
+.drawing-window .drawing-warn { border-radius: 8px; background: var(--peach); color: #98350e; padding: 10px }
+.drawing-views { display: flex; gap: 12px }
+.drawing-window figure { flex: 1; min-width: 0; margin: 0; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas) }
+.drawing-window figcaption { font-weight: 550; font-size: 14px }
+.drawing-window figure svg { width: 100%; height: min(46dvh, 440px); fill: var(--ink) }
+.drawing-baseline { stroke: #b1aba4; stroke-dasharray: 6 5; stroke-width: 2 }
+.drawing-canvas circle { fill: white; stroke: var(--orange); stroke-width: 3; cursor: grab; touch-action: none }
+.drawing-canvas circle.chosen, .drawing-canvas circle:hover { fill: var(--orange); stroke: white; outline: none }
+.drawing-canvas circle:active { cursor: grabbing }
+.drawing-actions { margin-top: 18px; justify-content: end }
+.drawing-actions button:first-child { margin-right: auto }
+@media(max-width: 560px) {
+  .drawing-views { flex-direction: column }
+  .drawing-window figure svg { height: 28dvh }
+}

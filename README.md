@@ -19,7 +19,7 @@ npm --prefix frontend ci
 npm --prefix frontend run dev
 ```
 
-Open the loopback address printed by Vite. Try `Create a geometric font called Vega`, then `Tilt the R by 12 degrees` and `Make it 10% wider`. Click the specimen to type your own sample. Select a letter in the grid to edit it, or use **History** to restore an earlier design.
+Open the loopback address printed by Vite. Try `Create a geometric font called Vega`, then `Tilt the R by 12 degrees` and `Make it 10% wider`. Click the specimen to type your own sample. Select a letter in the grid and choose **Edit outline** to [move nodes and lock a drawing](docs/glyphs.md), or use **History** to restore an earlier design.
 
 **Save project** downloads an editable `.typecraft` archive. Prompt text is optional. **Open** resumes the design and its history. **Export** downloads the displayed revision as a desktop TTF or a web WOFF2. Save before reloading or closing the tab. Sample text and zoom belong to the current view.
 

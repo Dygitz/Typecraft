@@ -20,7 +20,9 @@ Save before opening a project. A successful open replaces the active session, in
 - `/save-chat Orbit.typecraft` includes successful offline prompts that changed the document. Save normally to omit prompts when sharing. Edits, family names and historical design choices remain in both forms. Do not enter secrets as design content.
 - `/export Orbit.ttf` or `/export Orbit.woff2` builds an installable or web font. The project stores editable instructions. A font export contains the resolved design.
 
-## Format version 1
+## Format version 2
+
+Version 2 adds [locked glyph drawings](glyphs.md) to the initial document and edit batches. The reader also accepts version 1 projects and writes version 2 on the next save. Keep a separate copy to work with older versions of Typecraft.
 
 The archive contains a single UTF-8 file, `manifest.json`. The directory form uses the same file. Keeping the entire log together allows one atomic replacement even when updating an unpacked project. Temporary files live beside the destination. Invalid or unsupported existing projects cannot be overwritten by a save.
 

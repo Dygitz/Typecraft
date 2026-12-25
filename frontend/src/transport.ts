@@ -1,3 +1,4 @@
+import type { Drawing, Glyphs } from './GlyphEditor'
 import type { ProviderConfig } from './Provider'
 
 export interface FontDocument {
@@ -9,12 +10,14 @@ export interface FontDocument {
 
 export interface Input {
   id: string
-  method: 'model' | 'credential' | 'state' | 'prompt' | 'undo' | 'redo' | 'export' | 'cancel' | 'shutdown' | 'save' | 'open' | 'reset' | 'restore'
+  method: 'drawing' | 'model' | 'credential' | 'state' | 'prompt' | 'undo' | 'redo' | 'export' | 'cancel' | 'shutdown' | 'save' | 'open' | 'reset' | 'restore'
   expectedRevision: number
   revision?: number
   includeChat?: boolean
   provider?: ProviderConfig
   secret?: string
+  glyph?: string
+  drawing?: Drawing | null
   prompt?: string
   format?: 'ttf' | 'woff2'
   targetId?: string
@@ -30,6 +33,7 @@ export interface Result {
   history: { revision: number; label: string }[]
   canUndo: boolean
   canRedo: boolean
+  glyphs?: Glyphs
   font?: string
   project?: string
 }

@@ -23,6 +23,7 @@ Read stdout continuously. Each message echoes `id` and `projectId`. Builds send 
 | `restore` | `revision` integer | Restore an earlier snapshot as a new revision. |
 | `export` | `format` of `ttf` (default) or `woff2` | Return the selected revision's compiled bytes. A cached TTF is identical to its preview. |
 | `save` | Optional boolean `includeChat` | Return `project`, a base64 .typecraft archive. Prompts are omitted by default. |
+| `drawing` | `glyph` and `drawing` | Save a [locked outline](glyphs.md) from a TTF result’s `glyphs` map. Only explicit null unlocks it. |
 | `model` | `prompt` and `provider` | Opt in to [model planning](providers.md) for this edit only. Validate and compile the result before committing. |
 | `credential` | `provider` and `secret` | Store or delete an OS keychain entry. An empty secret deletes the entry. Never record request frames. |
 | `open` | `project` base64 string | Validate the archive and compile its proof before replacing the history. The revision becomes the archive's saved revision. |

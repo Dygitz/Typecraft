@@ -8,6 +8,8 @@ from threading import Lock
 from types import MappingProxyType
 from typing import Literal, TypedDict
 
+from .glyphs import LockedDrawing, check_letter, locks_from_dict
+
 PRESETS = frozenset({
     "geometric", "grotesque", "humanist", "rounded",
     "slab", "technical", "condensed", "contrast",
@@ -38,7 +40,13 @@ class EditGlyph(TypedDict):
     value: int | float
 
 
-Operation = SetParameter | EditGlyph
+class SetDrawing(TypedDict):
+    op: Literal["drawing"]
+    glyph: str
+    drawing: dict | None
+
+
+Operation = SetParameter | EditGlyph | SetDrawing
 
 
 def _number(key: str, value: object, limits: dict) -> None:
@@ -88,6 +96,7 @@ class Document:
     preset: str = "geometric"
     design: Mapping[str, str | int | float] = field(default_factory=dict)
     overrides: tuple[Mapping, ...] = ()
+    locks: Mapping[str, LockedDrawing] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         _parameter("family", self.family)
@@ -101,6 +110,12 @@ class Document:
             _parameter(key, value)
         if not isinstance(self.overrides, tuple) or len(self.overrides) > _MAX_OVERRIDES:
             raise ValueError("Expected up to 256 overrides")
+        if not isinstance(self.locks, Mapping) or any(
+            not isinstance(lock, LockedDrawing) or lock.char != char or lock.after > len(self.overrides)
+            for char, lock in self.locks.items()
+        ):
+            raise ValueError("Invalid drawing map")
+        object.__setattr__(self, "locks", MappingProxyType(dict(self.locks)))
         object.__setattr__(self, "design", MappingProxyType(design))
         object.__setattr__(self, "overrides", tuple(map(_override, self.overrides)))
 
@@ -109,7 +124,7 @@ class Document:
         if (
             not isinstance(obj, dict)
             or "family" not in obj
-            or obj.keys() - {"family", "preset", "design", "overrides"}
+            or obj.keys() - {"family", "preset", "design", "overrides", "locks"}
         ):
             raise ValueError("Invalid document fields")
         overrides = obj.get("overrides", [])
@@ -118,9 +133,16 @@ class Document:
         return cls(
             obj["family"], obj.get("preset", "geometric"),
             obj.get("design", {}), tuple(overrides),
+            locks_from_dict(obj.get("locks", {}), len(overrides)),
         )
 
     def to_dict(self) -> dict:
+        obj = self._recipe()
+        if self.locks:
+            obj["locks"] = {char: lock.to_dict() for char, lock in self.locks.items()}
+        return obj
+
+    def _recipe(self) -> dict:
         return {
             "family": self.family,
             "preset": self.preset,
@@ -132,7 +154,8 @@ class Document:
         """Build a candidate. A bad operation anywhere rejects the entire batch."""
         if not isinstance(operations, list) or not operations:
             raise ValueError("Expected a nonempty list of operations")
-        result = self.to_dict()
+        result = self._recipe()
+        locks = dict(self.locks)
         for op in operations:
             if not isinstance(op, dict):
                 raise ValueError("Expected an operation object")
@@ -145,9 +168,17 @@ class Document:
                 result["overrides"].append({
                     "glyph": op["glyph"], "op": op["action"], "value": op["value"],
                 })
+            elif op.get("op") == "drawing" and op.keys() == {"op", "glyph", "drawing"}:
+                char = op["glyph"]
+                check_letter(char)
+                if op["drawing"] is None:
+                    locks.pop(char, None)
+                else:
+                    locks[char] = LockedDrawing(char, len(result["overrides"]), op["drawing"])
             else:
                 raise ValueError("Malformed or unsupported operation")
-        return Document.from_dict(result)
+        return Document(result["family"], result["preset"], result["design"],
+                        tuple(result["overrides"]), locks)
 
 
 class StaleRevision(ValueError):
