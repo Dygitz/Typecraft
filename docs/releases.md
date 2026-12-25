@@ -4,7 +4,7 @@ Open [Tests on main](https://github.com/Dygitz/Typecraft/actions/workflows/tests
 
 | Artifact | Target | Install | Signing |
 | --- | --- | --- | --- |
-| macos-arm64 | Apple Silicon, macOS 15 runner | Extract the ZIP and open Typecraft.app | Ad hoc signature, no Developer ID or notarization |
+| macos-arm64 | Apple Silicon, macOS 26 runner | Extract the ZIP and open Typecraft.app | Ad hoc signature, no Developer ID or notarization |
 | windows-x64 | Windows x86-64, MSVC | Extract the entire ZIP. Run typecraft.exe beside typecraft-worker.exe. Requires WebView2. | No Authenticode signature |
 | linux-x64 | Ubuntu 24.04, x86-64 | Install the local .deb with apt | Unsigned Debian package |
 
