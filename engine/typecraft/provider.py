@@ -210,7 +210,7 @@ def _bad_request(data):
     return generic, False
 
 
-def _parse(data: bytes, document: Document) -> list[dict]:
+def _decode(data: bytes) -> dict:
     if len(data) > _MAX_BYTES:
         raise ProviderError("The provider response exceeded 64 KiB.")
     try:
@@ -218,17 +218,21 @@ def _parse(data: bytes, document: Document) -> list[dict]:
         if choice.get("finish_reason") == "length":
             raise ProviderError("The model response was cut short. Try one change at a time.")
         if choice.get("finish_reason") not in (None, "stop"):
-            raise ProviderError("The model stopped without completing an edit.")
+            raise ProviderError("The model stopped without completing its response.")
         result = json.loads(choice["message"]["content"], object_pairs_hook=_unique)
-        if not isinstance(result, dict) or result.keys() != {"operations"}:
+        if not isinstance(result, dict):
             raise ValueError
-        operations = result["operations"]
-        if not isinstance(operations, list):
-            raise ValueError
+        return result
     except ProviderError:
         raise
     except (ValueError, TypeError, KeyError, AttributeError, IndexError, RecursionError):
-        raise ProviderError("The model did not return Typecraft edit JSON. Try a different model.") from None
+        raise ProviderError("The model did not return a JSON object. Try a different model.") from None
+
+
+def _parse(result: dict, document: Document) -> list[dict]:
+    if result.keys() != {"operations"} or not isinstance(result["operations"], list):
+        raise ProviderError("The model did not return Typecraft edit JSON. Try a different model.")
+    operations = result["operations"]
     if not operations:
         raise ProviderError("The model proposed no changes. Try a style such as narrow, bold and high contrast.")
     if len(operations) > 16:
@@ -265,23 +269,29 @@ def _parse(data: bytes, document: Document) -> list[dict]:
 
 def plan(prompt: str, snapshot: dict, config: dict, *, cancelled=lambda: False) -> list[dict]:
     """Plan against one immutable snapshot. Never send project files or history."""
-    url = _validate(config)
-    if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 500:
-        raise ProviderError("Enter a prompt of 1–500 characters.")
     document = Document.from_dict(snapshot)
     context = {"prompt": prompt, "preset": document.preset,
                "design": {k: v for k, v in document.design.items() if k in _DESIGN}}
     if document.decorations:
         context["decorations"] = [dict(layer) for layer in document.decorations]
+    result = _complete(config, _SYSTEM, context, cancelled=cancelled)
+    return _parse(result, document)
+
+
+def _complete(config: dict, system: str, context: dict, *, cancelled) -> dict:
+    """Shared transport. Each planner must validate its own response schema."""
+    url = _validate(config)
+    prompt = context["prompt"]
+    if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 500:
+        raise ProviderError("Enter a prompt of 1–500 characters.")
     payload = {
         "model": config["model"],
-        "messages": [{"role": "system", "content": _SYSTEM},
+        "messages": [{"role": "system", "content": system},
                      {"role": "user", "content": json.dumps(context, allow_nan=False)}],
     }
     if (config["endpoint"] == "https://api.groq.com/openai/v1/chat/completions"
             and config["model"] in {"openai/gpt-oss-120b", "openai/gpt-oss-20b"}):
-        # Keep the wire format small. _parse and Document.apply enforce the
-        # complete operation grammar locally, including custom outline paths.
+        # Keep the wire format small. Each planner validates the JSON locally.
         payload["response_format"] = {"type": "json_object"}
     body = json.dumps(payload).encode("utf-8")
     headers = {"Content-Type": "application/json"}
@@ -301,7 +311,7 @@ def plan(prompt: str, snapshot: dict, config: dict, *, cancelled=lambda: False) 
         except (OSError, http.client.HTTPException):
             status = None
         if status == 200:
-            return _parse(data, document)
+            return _decode(data)
         if status == 400:
             message, unsupported = _bad_request(data)
             if attempt == 0 and unsupported and "response_format" in payload:
