@@ -24,7 +24,7 @@ Keys travel through a dedicated worker command and are stored using macOS Keycha
 
 ### Groq
 
-Use `https://api.groq.com/openai/v1/chat/completions` and `openai/gpt-oss-120b` or `openai/gpt-oss-20b`. With these combinations Typecraft requests [strict structured output](https://console.groq.com/docs/structured-outputs). Other model and endpoint combinations retain the standard chat request. Typecraft checks the returned edits and numeric limits locally in either case.
+Use `https://api.groq.com/openai/v1/chat/completions` and `openai/gpt-oss-120b` or `openai/gpt-oss-20b`. With these combinations Typecraft requests [JSON Object Mode](https://console.groq.com/docs/structured-outputs) and validates the operations locally. This avoids sending the full outline schema with each edit. Other model and endpoint combinations retain the standard chat request. The same local checks apply to every response.
 
 Try “make a Halloween font” and then “keep the weight but make it wider”. The model can design [custom vector decorations](decorations.md), add drips and change proportions in the same revision. For a repeatable offline example, paste these lines into regular chat one at a time.
 
@@ -36,6 +36,10 @@ Make it 10% wider
 
 An empty edit list means the model proposed no changes. A cut-off response, malformed JSON, conflicting edits or an out-of-range setting also leaves the project unchanged. Typecraft reports the reason without displaying provider responses or making an extra paid request to correct them.
 
+### Request errors
+
+If the provider returns HTTP 400, Typecraft checks up to 8 KiB of error data for recognized model, input length, response format and JSON generation issues. Only fixed messages reach the interface. Typecraft never applies a failed generation. For a local option, `dripping capitals` in regular chat adds drops to uppercase letters and preserves the other settings.
+
 ### Certificate checks
 
 The packaged macOS worker uses the public CA roots shipped with certifi for cloud HTTPS. Certificate and hostname checks stay enabled. A private CA installed only in macOS Keychain will not be trusted by this bundle. If verification fails, check the URL and system clock and whether your network intercepts HTTPS. Changing the API key cannot fix a TLS handshake failure.
@@ -44,7 +48,7 @@ The packaged macOS worker uses the public CA roots shipped with certifi for clou
 
 The request body includes the model identifier, a fixed description of the supported editing operations, the current prompt (up to 500 characters), the preset, explicit design values and any active decoration recipes, including path strings. Review them in the dialog before sending. Cloud requests add a bearer authorization header. Avoid including secrets or sensitive information in prompts. Typecraft omits the family name, drawings, glyph overrides, sample text, conversation, project paths and font files unless you type information into the prompt yourself.
 
-The worker connects directly without system proxies or redirects. It uses a 30-second socket timeout and retries at most once after connection failures or HTTP 429, 502, 503 or 504. A retry can incur another charge. Certificate errors, invalid output and authentication failures stop immediately. Closing the dialog leaves a submitted job running. Cancel from the studio to discard the result.
+The worker connects directly without system proxies or redirects. It uses a 30-second socket timeout and retries at most once after connection failures or HTTP 429, 502, 503 or 504. If Groq explicitly rejects JSON mode as unsupported, Typecraft can use that same single retry to send the same messages without the optional format field. Other HTTP 400 responses stop immediately. A retry can incur another charge. Certificate errors, invalid output and authentication failures stop immediately. Closing the dialog leaves a submitted job running. Cancel from the studio to discard the result.
 
 The service must return a chat completion with JSON text in the first choice's message content. This example changes the width.
 

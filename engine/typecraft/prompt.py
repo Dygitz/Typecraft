@@ -138,6 +138,9 @@ def _ornament(text, document):
         return [_set("preset", "contrast"), _set("stem", 112), _set("width", .82),
                 _set("contrast", .48), _set("spacing", 1.12), _set("slant", 6),
                 dict(op="decorate", target="uppercase", effect="drips", size=125)]
+    if re.fullmatch(r"dripping (?:capitals|caps|uppercase letters)|make (?:the )?(?:capitals|caps) drip",
+                    text, _FLAGS):
+        return [dict(op="decorate", target="uppercase", effect="drips", size=125)]
     if text.lower() in ("clear decorations", "remove decorations", "remove all decorations"):
         return [dict(op="clear", target="all")]
     match = re.fullmatch(r"add (drips|spikes)(?: to (uppercase|lowercase|all|[a-z]+))?"

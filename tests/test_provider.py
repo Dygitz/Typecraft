@@ -90,27 +90,79 @@ class ProviderTests(unittest.TestCase):
         self.https.assert_called_once_with("api.groq.com", None, timeout=30, context=make.return_value)
         self.assertEqual(self.https.return_value.request.call_args.args[1], "/openai/v1/chat/completions")
 
-    def test_groq_strict_format_only_for_supported_endpoint_and_models(self):
-        for config, strict in [
+    def test_groq_json_mode_is_scoped_to_official_endpoint_and_models(self):
+        for config, enabled in [
             (GROQ, True), (GROQ | {"model": "openai/gpt-oss-20b"}, True),
             (GROQ | {"model": "another-model"}, False),
             (CLOUD | {"model": GROQ["model"]}, False),
         ]:
             with self.subTest(config=config):
                 provider.credential(config, FAKE)
-                provider.plan("make a halloween font", self.snapshot, config)
+                provider.plan("dripping capitals", self.snapshot, config)
                 payload = json.loads(self.https.return_value.request.call_args.args[2])
-                self.assertEqual("response_format" in payload, strict)
-                if strict:
-                    fmt = payload["response_format"]
-                    self.assertEqual(fmt["type"], "json_schema")
-                    self.assertIs(fmt["json_schema"]["strict"], True)
-                    schema = fmt["json_schema"]["schema"]
-                    options = schema["properties"]["operations"]["items"]["anyOf"]
-                    for obj in [schema, *options]:
-                        self.assertIs(obj["additionalProperties"], False)
-                        self.assertCountEqual(obj["properties"], obj["required"])
-                    self.assertNotIn(FAKE, str(payload))
+                self.assertEqual(payload.get("response_format"), {"type": "json_object"} if enabled else None)
+                self.assertIn("JSON", payload["messages"][0]["content"])
+                self.assertNotIn(FAKE, str(payload))
+
+    def test_groq_unsupported_format_retries_once_with_identical_messages(self):
+        provider.credential(GROQ, FAKE)
+        client = self.https.return_value
+        rejection = json.dumps({"error": {"message": "response_format is not supported"}}).encode()
+        edit = dict(op="decorate", target="uppercase", effect="drips", size=125)
+        client.getresponse.side_effect = [Mock(status=400, read=lambda _: rejection),
+                                          Mock(status=200, read=lambda _: response([edit]))]
+        self.assertEqual(provider.plan("dripping capitals", self.snapshot, GROQ), [edit])
+        first, retry = client.request.call_args_list
+        original = json.loads(first.args[2])
+        self.assertEqual(original.pop("response_format"), {"type": "json_object"})
+        self.assertEqual(original, json.loads(retry.args[2]))
+        self.assertEqual(first.args[3], retry.args[3])
+        self.assertEqual(json.loads(original["messages"][1]["content"])["prompt"], "dripping capitals")
+
+    def test_400_errors_are_bounded_redacted_and_do_not_trigger_blind_retries(self):
+        provider.credential(GROQ, FAKE)
+        client = self.https.return_value
+        reply = client.getresponse.return_value
+        reply.status = 400
+        for error, reason in [
+            ({"code": "json_validate_failed", "failed_generation": FAKE}, "valid JSON"),
+            ({"code": "context_length_exceeded"}, "too long"),
+            ({"code": "model_decommissioned"}, "model"),
+            ({"message": "response_format is required"}, "format"),
+            ({"message": FAKE}, "HTTP 400"),
+            ({"message": [FAKE], "code": {}}, "HTTP 400"),
+            (None, "HTTP 400"),
+        ]:
+            client.reset_mock()
+            reply.read.return_value = json.dumps({"error": error}).encode()
+            with self.subTest(error=error), self.assertRaisesRegex(provider.ProviderError, reason) as caught:
+                provider.plan(FAKE, self.snapshot, GROQ)
+            reply.read.assert_called_once_with(8193)
+            self.assertEqual(client.request.call_count, 1)
+            self.assertNotIn(FAKE, str(caught.exception))
+        for data in [b"not JSON", b"[]", b"x" * 8193]:
+            reply.read.return_value = data
+            with self.assertRaisesRegex(provider.ProviderError, "HTTP 400"):
+                provider.plan("test", self.snapshot, GROQ)
+        self.sleep.assert_not_called()
+
+    def test_format_fallback_shares_retry_budget_and_still_validates(self):
+        provider.credential(GROQ, FAKE)
+        rejected = (400, b'{"error":{"param":"response_format","code":"unsupported_parameter"}}')
+        for outcomes in [[rejected, (503, b"")], [(503, b""), rejected],
+                         [rejected, (200, response([WIDER | {"value": 4}]))]]:
+            with patch.object(provider, "_post", side_effect=outcomes) as post:
+                with self.assertRaises(provider.ProviderError):
+                    provider.plan("test", self.snapshot, GROQ)
+                self.assertEqual(post.call_count, 2)
+        with patch.object(provider, "_post", return_value=rejected) as post:
+            with self.assertRaisesRegex(provider.ProviderError, "cancelled"):
+                provider.plan("test", self.snapshot, GROQ, cancelled=Mock(side_effect=[False, True]))
+            post.assert_called_once()
+        with patch.object(provider, "_post", return_value=rejected) as post:
+            with self.assertRaisesRegex(provider.ProviderError, "400"):
+                provider.plan("test", self.snapshot, LOCAL)
+            post.assert_called_once()
 
     def test_model_errors_distinguish_empty_invalid_and_truncated_without_leaks(self):
         truncated = {"choices": [{"finish_reason": "length", "message": {"content": FAKE}}]}

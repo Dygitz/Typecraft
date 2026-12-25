@@ -13,6 +13,13 @@ class PromptTests(unittest.TestCase):
             "overrides": [{"glyph": "A", "op": "advance", "value": 15}],
         }
 
+    def test_dripping_capitals_only_adds_the_requested_decoration(self):
+        expected = plan("Add drips to uppercase at 125", self.doc)
+        for text in ("dripping capitals", "Dripping caps.", "Make the capitals drip"):
+            self.assertEqual(plan(text, self.doc), expected)
+        with self.assertRaises(PromptError):
+            plan("dripping capitals but leave H alone", self.doc)
+
     def test_new_family(self):
         self.assertEqual(plan("Create a geometric font called Orbit", self.doc), [
             {"op": "set", "key": "preset", "value": "geometric"},
