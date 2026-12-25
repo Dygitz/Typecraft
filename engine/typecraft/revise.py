@@ -8,6 +8,7 @@ from pathlib import Path
 
 from . import project, provider
 from .proof import _json
+from .quality import inspect_font, require_export
 from .vector import compile_vector
 from .vector_history import VectorHistory
 
@@ -27,20 +28,24 @@ def from_proof(folder: Path) -> VectorHistory:
     return VectorHistory(_read(folder / "source.json"), _read(folder / "brief.json"), locks)
 
 
-def export(history: VectorHistory, folder: Path):
+def export(history: VectorHistory, folder: Path, *, complete: bool = False) -> dict:
     """Write the current source and TTF, excluding all prompts and edit history."""
     source, brief, locks, _ = history.current()
     font = compile_vector(source)
+    report = inspect_font(font, expected="".join(source["glyphs"]), complete=complete)
+    require_export(report)
     with ExitStack() as cleanup:
         folder.mkdir(mode=0o700)
         cleanup.callback(folder.rmdir)
         for name, data in [("source.json", _json(source)), ("brief.json", _json(brief)),
-                           ("locks.json", _json(locks)), ("proof.ttf", font)]:
+                           ("locks.json", _json(locks)), ("quality.json", _json(report)),
+                           ("proof.ttf", font)]:
             path = folder / name
             with path.open("xb") as stream:
                 cleanup.callback(path.unlink, missing_ok=True)
                 stream.write(data)
         cleanup.pop_all()
+    return report
 
 
 def apply_review(history, folder, letters, expected_revision):
@@ -74,7 +79,9 @@ def _run(args):
         raise ValueError("Open preset projects in the studio or python -m typecraft.")
     revision = history.revision
     if action == "export":
-        export(history, args.folder)
+        report = export(history, args.folder, complete=not args.proof)
+        label = "Subset proof" if args.proof else "Complete ASCII"
+        print(f"{label}. Review {len(report['warnings'])} warning(s) in {args.folder / 'quality.json'}.")
         return history
     if action == "edit":
         config = {"kind": args.kind, "endpoint": args.endpoint, "model": args.model}
@@ -119,6 +126,7 @@ def main(argv=None):
     out = commands.add_parser("export", help="Write the current font to a new directory")
     out.add_argument("project", type=Path)
     out.add_argument("folder", type=Path)
+    out.add_argument("--proof", action="store_true", help="Allow an intentional subset of printable ASCII")
     for action in ("undo", "redo", "lock", "unlock", "edit", "apply"):
         cmd = commands.add_parser(action)
         cmd.add_argument("project", type=Path)

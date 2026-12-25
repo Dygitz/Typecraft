@@ -162,7 +162,7 @@ class RevisionTests(unittest.TestCase):
         self.assertNotIn(PROMPT, str(manifest(self.path.read_bytes())))
         revise.main(["redo", path])
         end = self.root / "end"
-        revise.main(["export", path, str(end)])
+        revise.main(["export", path, str(end), "--proof"])
         self.assertEqual(revise.from_proof(end).locks, {"I"})
         expected = {"family": "Paper", "glyphs": SOURCE["glyphs"] | widened["glyphs"]}
         self.assertEqual((end / "proof.ttf").read_bytes(), compile_vector(expected))
