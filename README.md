@@ -62,7 +62,7 @@ python -m typecraft -p "Use rounded" -p "Rename it to Lumen" -p "Make it 5% narr
 
 ### Experimental original lettering
 
-The [prompt-to-proof CLI](docs/proof.md) can ask a model to draw up to eight distinct letters from scratch. It produces a small TTF, editable vector source, a rendered sample and diagnostics. This experiment runs separately from the desktop editor. For a complete alphabet today, use the preset workflow above.
+The [prompt-to-proof CLI](docs/proof.md) can ask a model to draw up to eight distinct letters from scratch. It produces a small TTF, editable vector source, a rendered sample and diagnostics. This experiment runs separately from the desktop editor. Once you like the sample, [expand it in batches](docs/expand.md) to cover the 95 printable ASCII characters, including space. Review the consistency warnings before using the font.
 
 ## Development
 
