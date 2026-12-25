@@ -2,7 +2,7 @@
 
 Design a font on your computer. Start from a preset, change proportions, refine individual letters and export a real font. Offline editing requires no account, network connection or API key after setup.
 
-**Current status** · The local React studio and CLI share a [small English vocabulary](docs/prompts.md), a Python compiler and [portable projects](docs/projects.md). The studio also supports [optional model providers](docs/providers.md). Build the [Linux desktop app](docs/desktop.md) for an offline installation with native dialogs and a bundled worker.
+**Current status** · The local React studio and CLI share a [small English vocabulary](docs/prompts.md), a Python compiler and [portable projects](docs/projects.md). The studio also supports [optional model providers](docs/providers.md). Find [desktop builds for Mac, Windows and Linux](docs/releases.md) with native dialogs and a bundled worker.
 
 [System design](docs/system-design.md) · [Issues](https://github.com/Dygitz/Typecraft/issues) · [Pull requests](https://github.com/Dygitz/Typecraft/pulls)
 

@@ -3,6 +3,20 @@
 import os
 import signal
 import sys
+from pathlib import Path
+
+
+def sanitizer_path():
+    from ots import OTS_SANITIZE
+
+    # The Windows wheel ships ots-sanitize.exe but exposes a suffixless
+    # OTS_SANITIZE constant. Resolve it both at freeze time and at runtime.
+    binary = Path(OTS_SANITIZE)
+    if sys.platform == "win32":
+        binary = binary.with_suffix(".exe")
+    if not binary.is_file() or not os.access(binary, os.X_OK):
+        raise RuntimeError("Bundled OpenType Sanitizer missing or not executable")
+    return binary
 
 
 def main():
@@ -17,11 +31,9 @@ def main():
         if os.getppid() != loader:
             return
 
-    from pathlib import Path
-    from ots import OTS_SANITIZE
-    if not Path(OTS_SANITIZE).is_file() or not os.access(OTS_SANITIZE, os.X_OK):
-        raise RuntimeError("Bundled OpenType Sanitizer missing or not executable")
-    os.environ["FONTCEL_OTS_SANITIZE"] = OTS_SANITIZE
+    # Keep the stdio protocol identical even with a legacy Windows code page.
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+    os.environ["FONTCEL_OTS_SANITIZE"] = str(sanitizer_path())
     os.environ["PUNCHCUTTER_TELEMETRY"] = "0"
 
     from typecraft.worker import main as run

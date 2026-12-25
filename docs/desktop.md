@@ -1,6 +1,6 @@
 # Typecraft desktop
 
-The first desktop target is Linux x86-64 on Ubuntu 24.04. The Debian package includes the React studio, a Tauri 2 host, a frozen Python worker and native font libraries. The installed editor requires a graphical session and works offline without a Python installation, Node.js, a local server or a model provider.
+See [desktop builds and release approval](releases.md) for Linux, Windows and macOS. These local instructions target Linux x86-64 on Ubuntu 24.04. The Debian package includes the React studio, a Tauri 2 host, a frozen Python worker and native font libraries. The installed editor requires a graphical session and works offline without a Python installation, Node.js, a local server or a model provider.
 
 ## Build from source
 
@@ -24,7 +24,7 @@ sudo apt install ./target/release/bundle/deb/*.deb
 typecraft
 ```
 
-After editing the frontend, rebuild its assets before building Rust. After changing the engine, rebuild the worker and its notices. CI uses a debug build of the same package for faster verification. Signed releases, macOS and Windows packaging remain separate work.
+After editing the frontend, rebuild its assets before building Rust. After changing the engine, rebuild the worker and its notices. For the complete release metadata and notices, use the [release build](releases.md) and its pinned vendor checkouts.
 
 ## Files and privacy
 
@@ -34,7 +34,7 @@ The host starts its sibling typecraft-worker executable and exchanges newline-de
 
 ## Offline check
 
-Run `typecraft --smoke-test` in a graphical session. The app loads the initial font, submits a width edit, verifies the loaded FontFace and compares the TTF export against the preview before exiting. Success prints `TYPECRAFT_SMOKE_OK`. The test uses only in-memory documents.
+Run `typecraft --smoke-test` in a graphical session. The app loads the initial font, submits a width edit, saves, resets, reopens the project, verifies the loaded FontFace and compares the TTF export against the preview before exiting. Success prints `TYPECRAFT_SMOKE_OK`. The test uses only in-memory documents.
 
 CI installs the Debian package in a new Ubuntu image, checks that Python is absent, then runs the installed WebView with networking disabled. A separate worker test checks editable archives, locked letters, both exports, restart and cleanup. To repeat the installation check from the repository root with Docker and a release build, run
 

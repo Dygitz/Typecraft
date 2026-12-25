@@ -15,7 +15,7 @@
     "active": true,
     "targets": ["deb"],
     "externalBin": ["binaries/typecraft-worker"],
-    "resources": ["notices/worker.txt"],
+    "resources": ["notices/"],
     "icon": ["icons/icon.png"],
     "linux": { "deb": { "section": "graphics" } }
   }

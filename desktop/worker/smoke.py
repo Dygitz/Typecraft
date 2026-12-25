@@ -15,6 +15,8 @@ from threading import Timer
 def smoke(executable):
     with TemporaryDirectory(prefix="typecraft-test-") as directory:
         env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR") if k in os.environ}
+        if sys.platform == "win32":
+            env.update(USERPROFILE=directory, LOCALAPPDATA=directory, APPDATA=directory)
         env.update(HOME=directory, TMPDIR=directory, TEMP=directory, TMP=directory,
                    PATH=directory, OPENBLAS_NUM_THREADS="1")
 
@@ -22,6 +24,7 @@ def smoke(executable):
             return subprocess.Popen(
                 [str(executable.resolve())], cwd=directory, env=env,
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
                 text=True, encoding="utf-8",
             )
 

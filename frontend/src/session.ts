@@ -115,6 +115,11 @@ export function useSession() {
         let success = false
         try {
           if (!ready || !await run({ method: 'prompt', prompt: 'Make it 10% wider' })) return
+          const saved = await worker.request({
+            method: 'save', id: crypto.randomUUID(), expectedRevision: 1,
+          })
+          if (!saved.project || !await run({ method: 'reset' })) return
+          if (!await run({ method: 'open', project: saved.project })) return
           const proof = current.current
           if (!proof || proof.face.status !== 'loaded' || proof.document.design.width !== 1.1) return
           const check = await worker.request({
