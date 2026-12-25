@@ -11,6 +11,8 @@ from typecraft.document import Document
 
 LOCAL = {"kind": "local", "model": "tiny:1", "endpoint": "http://localhost:11434/v1/chat/completions"}
 CLOUD = {"kind": "cloud", "model": "demo/test", "endpoint": "https://service.example/v1/chat/completions"}
+GROQ = dict(kind="cloud", model="openai/gpt-oss-120b",
+            endpoint="https://api.groq.com/openai/v1/chat/completions")
 WIDER = {"op": "set", "key": "width", "value": 1.1}
 TILT = {"op": "glyph", "glyph": "R", "action": "slant", "value": 12}
 FAKE = "fake-for-tests-only"
@@ -78,17 +80,52 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(self.https.call_count, 1)
 
     def test_packaged_mac_uses_bundled_roots_for_groq(self):
-        groq = dict(kind="cloud", model="openai/gpt-oss-120b",
-                    endpoint="https://api.groq.com/openai/v1/chat/completions")
-        provider.credential(groq, FAKE)
+        provider.credential(GROQ, FAKE)
         bundle = Mock()
         bundle.where.return_value = "/bundle/cacert.pem"
         with patch.object(sys, "platform", "darwin"), patch.object(sys, "frozen", True, create=True), \
                 patch.dict(sys.modules, {"certifi": bundle}), patch.object(ssl, "create_default_context") as make:
-            provider.plan("Make it wide", self.snapshot, groq)
+            provider.plan("Make it wide", self.snapshot, GROQ)
         make.assert_called_once_with(cafile="/bundle/cacert.pem")
         self.https.assert_called_once_with("api.groq.com", None, timeout=30, context=make.return_value)
         self.assertEqual(self.https.return_value.request.call_args.args[1], "/openai/v1/chat/completions")
+
+    def test_groq_strict_format_only_for_supported_endpoint_and_models(self):
+        for config, strict in [
+            (GROQ, True), (GROQ | {"model": "openai/gpt-oss-20b"}, True),
+            (GROQ | {"model": "another-model"}, False),
+            (CLOUD | {"model": GROQ["model"]}, False),
+        ]:
+            with self.subTest(config=config):
+                provider.credential(config, FAKE)
+                provider.plan("make a halloween font", self.snapshot, config)
+                payload = json.loads(self.https.return_value.request.call_args.args[2])
+                self.assertEqual("response_format" in payload, strict)
+                if strict:
+                    fmt = payload["response_format"]
+                    self.assertEqual(fmt["type"], "json_schema")
+                    self.assertIs(fmt["json_schema"]["strict"], True)
+                    schema = fmt["json_schema"]["schema"]
+                    options = schema["properties"]["operations"]["items"]["anyOf"]
+                    for obj in [schema, *options]:
+                        self.assertIs(obj["additionalProperties"], False)
+                        self.assertCountEqual(obj["properties"], obj["required"])
+                    self.assertNotIn(FAKE, str(payload))
+
+    def test_model_errors_distinguish_empty_invalid_and_truncated_without_leaks(self):
+        truncated = {"choices": [{"finish_reason": "length", "message": {"content": FAKE}}]}
+        for data, reason in [
+            (response([]), "no changes"), (response(raw=FAKE), "JSON"),
+            (response([WIDER, WIDER]), "more than once"),
+            (response([WIDER, TILT | {"value": 99}]), "limits"),
+            (response([{"op": FAKE}]), "unsupported"),
+            (json.dumps(truncated).encode(), "cut short"),
+        ]:
+            self.http.return_value.getresponse.return_value.read.return_value = data
+            with self.subTest(reason=reason), self.assertRaisesRegex(provider.ProviderError, reason) as error:
+                provider.plan("Hi", self.snapshot, LOCAL)
+            self.assertNotIn(FAKE, str(error.exception))
+        self.sleep.assert_not_called()
 
     def test_unreadable_bundle_fails_before_network_without_retry(self):
         provider.credential(CLOUD, FAKE)

@@ -22,6 +22,20 @@ python -m pip install -r requirements-provider.txt
 
 Keys travel through a dedicated worker command and are stored using macOS Keychain, Windows Credential Manager or Linux Secret Service. If the system store is locked, unavailable or unsupported, cloud access fails. Typecraft has no plaintext fallback. In development, run only trusted code and avoid recording worker frames or browser traffic. Endpoint and model choices last for the current studio session.
 
+### Groq
+
+Use `https://api.groq.com/openai/v1/chat/completions` and `openai/gpt-oss-120b` or `openai/gpt-oss-20b`. With these combinations Typecraft requests [strict structured output](https://console.groq.com/docs/structured-outputs). Other model and endpoint combinations retain the standard chat request. Typecraft checks the returned edits and numeric limits locally in either case.
+
+Try “make a Halloween font” and then “keep the weight but make it wider”. The model can interpret themes through preset, proportions, stroke contrast and other supported settings. It cannot draw decorations such as cobwebs. To try a horror poster style offline, paste this into regular chat.
+
+```text
+Use contrast, set stem to 112, set width to 0.82, set contrast to 0.48, set spacing to 1.12 and set slant to 6
+```
+
+An empty edit list means the model proposed no changes. A cut-off response, malformed JSON, conflicting edits or an out-of-range setting also leaves the project unchanged. Typecraft reports the reason without displaying provider responses or making an extra paid request to correct them.
+
+### Certificate checks
+
 The packaged macOS worker uses the public CA roots shipped with certifi for cloud HTTPS. Certificate and hostname checks stay enabled. A private CA installed only in macOS Keychain will not be trusted by this bundle. If verification fails, check the URL and system clock and whether your network intercepts HTTPS. Changing the API key cannot fix a TLS handshake failure.
 
 ## Data and recovery

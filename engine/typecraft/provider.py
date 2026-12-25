@@ -9,12 +9,22 @@ import sys
 import time
 from urllib.parse import urlsplit
 
-from .document import Document
+from .document import PRESETS, Document
 
 _MAX_BYTES = 64 * 1024
 _DESIGN = {"stem", "width", "spacing", "roundness", "soften", "slant", "contrast", "a"}
 _SYSTEM = """Translate a font design request to JSON only, with no markdown.
-Return {"operations":[...]} with 1 to 16 changes. Return {"operations":[]} if unclear.
+Return {"operations":[...]} with 1 to 16 changes. Treat a mood, occasion,
+genre or theme as a design brief, even when no measurements are supplied.
+Express it with a supported preset and a few concrete numeric settings.
+For example, a Halloween poster could use narrow, heavy high-contrast letters:
+{"operations":[{"op":"set","key":"preset","value":"contrast"},
+{"op":"set","key":"stem","value":112},{"op":"set","key":"width","value":0.82},
+{"op":"set","key":"contrast","value":0.48},{"op":"set","key":"spacing","value":1.12},
+{"op":"set","key":"slant","value":6}]}.
+Adapt the look to the request. For follow-up edits preserve unrelated settings.
+Never invent a preset, decoration or parameter. Use {"operations":[]} only
+when no supported change fits the request.
 Use each parameter or letter/action pair once. Omit unchanged properties.
 For absolute values use {"op":"set","key":"width","value":1.1}.
 Numeric ranges: stem 40..130, width 0.7..1.3, spacing 0.7..1.4, soften 0..0.32,
@@ -32,6 +42,32 @@ slant (-30..30 degrees) or advance (-200..200 font units)."""
 
 class ProviderError(ValueError):
     """A safe message for the UI. Never include server bodies, keys or prompts."""
+
+
+def _edit_format():
+    """Groq strict mode requires closed objects with every property required."""
+    def obj(**fields):
+        return {"type": "object", "properties": fields, "required": list(fields),
+                "additionalProperties": False}
+
+    def choices(*values):
+        return {"type": "string", "enum": list(values)}
+
+    def setting(keys, value):
+        return obj(op=choices("set"), key=keys, value=value)
+
+    # Keep range, uniqueness and document checks in the engine for every provider.
+    edits = [
+        setting(choices(*sorted(_DESIGN - {"a"})), {"type": "number"}),
+        setting(choices("preset"), choices(*sorted(PRESETS))),
+        setting(choices("a"), choices("single", "double")),
+        setting(choices("family"), {"type": "string"}),
+        obj(op=choices("glyph"), glyph={"type": "string"},
+            action=choices("slant", "advance"), value={"type": "number"}),
+    ]
+    schema = obj(operations={"type": "array", "items": {"anyOf": edits}})
+    return {"type": "json_schema", "json_schema": {
+        "name": "typecraft_edits", "strict": True, "schema": schema}}
 
 
 def _validate(config: dict):
@@ -147,14 +183,25 @@ def _parse(data: bytes, document: Document) -> list[dict]:
         raise ProviderError("The provider response exceeded 64 KiB.")
     try:
         choice = json.loads(data.decode("utf-8"), object_pairs_hook=_unique)["choices"][0]
+        if choice.get("finish_reason") == "length":
+            raise ProviderError("The model response was cut short. Try one change at a time.")
         if choice.get("finish_reason") not in (None, "stop"):
-            raise ValueError
+            raise ProviderError("The model stopped without completing an edit.")
         result = json.loads(choice["message"]["content"], object_pairs_hook=_unique)
         if not isinstance(result, dict) or result.keys() != {"operations"}:
             raise ValueError
         operations = result["operations"]
-        if not isinstance(operations, list) or not 1 <= len(operations) <= 16:
+        if not isinstance(operations, list):
             raise ValueError
+    except ProviderError:
+        raise
+    except (ValueError, TypeError, KeyError, AttributeError, IndexError, RecursionError):
+        raise ProviderError("The model did not return Typecraft edit JSON. Try a different model.") from None
+    if not operations:
+        raise ProviderError("The model proposed no changes. Try a style such as narrow, bold and high contrast.")
+    if len(operations) > 16:
+        raise ProviderError("The model proposed more than 16 edits. Ask for fewer changes.")
+    try:
         seen = set()
         for op in operations:
             # Keep this allowlist distinct from the growing set of manual
@@ -164,14 +211,17 @@ def _parse(data: bytes, document: Document) -> list[dict]:
             elif op["op"] == "glyph" and op["action"] in ("slant", "advance"):
                 target = (op["glyph"], op["action"])
             else:
-                raise ValueError
+                raise ProviderError("The model proposed an unsupported edit. Try changing weight or width.")
             if target in seen:
-                raise ValueError
+                raise ProviderError("The model edited one property more than once. Try one change at a time.")
             seen.add(target)
         document.apply(operations)  # Same strict field, range and batch checks as offline edits.
         return operations
-    except (ValueError, TypeError, KeyError, AttributeError, IndexError, RecursionError):
-        raise ProviderError("No valid edit returned. Try a more specific request.") from None
+    except ProviderError:
+        raise
+    except (ValueError, TypeError, KeyError):
+        raise ProviderError("The model proposed invalid settings or exceeded the font's limits. "
+                            "Try a smaller change.") from None
 
 
 def plan(prompt: str, snapshot: dict, config: dict, *, cancelled=lambda: False) -> list[dict]:
@@ -182,11 +232,15 @@ def plan(prompt: str, snapshot: dict, config: dict, *, cancelled=lambda: False) 
     document = Document.from_dict(snapshot)
     context = {"prompt": prompt, "preset": document.preset,
                "design": {k: v for k, v in document.design.items() if k in _DESIGN}}
-    body = json.dumps({
+    payload = {
         "model": config["model"],
         "messages": [{"role": "system", "content": _SYSTEM},
                      {"role": "user", "content": json.dumps(context, allow_nan=False)}],
-    }).encode("utf-8")
+    }
+    if (config["endpoint"] == "https://api.groq.com/openai/v1/chat/completions"
+            and config["model"] in {"openai/gpt-oss-120b", "openai/gpt-oss-20b"}):
+        payload["response_format"] = _edit_format()
+    body = json.dumps(payload).encode("utf-8")
     headers = {"Content-Type": "application/json"}
     if config["kind"] == "cloud":
         key = _key(config["endpoint"])
