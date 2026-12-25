@@ -18,7 +18,7 @@ Save before opening a project. A successful open replaces the active session, in
 - `/save Orbit.typecraft` writes a portable archive. To update a saved project, save to its filename again.
 - `/save-dir Orbit` writes an unpacked project to the directory `Orbit`. Use `/open Orbit` to reopen it. This form works well with Git.
 - `/save-chat Orbit.typecraft` includes successful offline prompts that changed the document. Save normally to omit prompts when sharing. Edits, family names and historical design choices remain in both forms. Do not enter secrets as design content.
-- `/export Orbit.ttf` or `/export Orbit.woff2` builds an installable or web font. The project stores editable instructions. A font export contains the resolved design.
+- `/export Orbit.ttf`, `/export Orbit.otf` or `/export Orbit.woff2` builds an installable or web font. See [variable export](variable.md) for an adjustable weight axis. The project stores editable instructions. A font export contains the resolved design.
 
 ## Format version 2
 

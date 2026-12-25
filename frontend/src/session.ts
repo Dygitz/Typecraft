@@ -1,3 +1,4 @@
+import { formats, type Validation } from './exports'
 import { desktop, encode } from './desktop'
 import { useEffect, useRef, useState } from 'react'
 import { Client, type Input, type Result } from './transport'
@@ -41,7 +42,7 @@ export function useSession() {
 
   // One mutation at a time. Never switch the displayed revision until its
   // complete, validated bytes are available to the browser.
-  async function run(command: Command) {
+  async function run(command: Command, onExport?: (report: Validation) => void) {
     const worker = client.current
     if (!worker || active.current) return false
     const before = current.current
@@ -71,7 +72,14 @@ export function useSession() {
       const bytes = decode(font)
       if (command.method === 'export' && before) {
         if (state.revision !== expectedRevision) throw new Error('The preview changed. Export again.')
-        return await download(name + '.' + command.format, bytes)
+        const format = command.format ?? 'ttf'
+        if (state.format !== format || state.validation?.format !== format) {
+          throw new Error('The validated font did not match the selected format.')
+        }
+        setCanCancel(false)
+        if (!await download(name + formats[format].suffix, bytes)) return false
+        if (valid()) onExport?.(state.validation)
+        return true
       }
       if (state.revision < expectedRevision && command.method !== 'open') return false
       const face = await new FontFace('Proof-' + id, bytes).load()

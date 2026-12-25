@@ -46,6 +46,28 @@ class SessionTests(unittest.TestCase):
             self.assertEqual(fmt, "woff2")
             self.assertEqual(design["design"]["width"], 1.1)
 
+    def test_variable_and_opentype_destinations_with_reports(self):
+        def compile_sample(doc, fmt="ttf", *, report):
+            report.update(format=fmt, checks=4, warnings=["Layout"] if fmt == "vttf" else [])
+            return fmt.encode()
+
+        with tempfile.TemporaryDirectory() as folder, patch("typecraft.__main__.compile_font", compile_sample):
+            output, errors = io.StringIO(), io.StringIO()
+            ttf = Path(folder) / "Axis.ttf"
+            web = ttf.with_suffix(".woff2")
+            otf = ttf.with_suffix(".otf")
+            lines = ["Use technical", f"/export-variable {web}", f"/export {otf}", "/quit"]
+            with redirect_stdout(output), redirect_stderr(errors), patch("builtins.input", side_effect=lines):
+                self.assertEqual(main(["-p", "Use technical", "--variable", "-o", str(ttf)]), 0)
+                self.assertEqual(main([]), 0)
+            self.assertIn("4 validation checks", output.getvalue())
+            self.assertIn("Warning: Layout", errors.getvalue())
+            self.assertEqual(ttf.read_bytes(), b"vttf")
+            self.assertEqual(web.read_bytes(), b"vwoff2")
+            self.assertEqual(otf.read_bytes(), b"otf")
+            with self.assertRaisesRegex(ValueError, "variable"):
+                Session().export(otf, variable=True)
+
     @patch("typecraft.__main__.compile_font", return_value=b"sample")
     def test_batch_invalid_turn_writes_nothing(self, _build):
         with tempfile.TemporaryDirectory() as directory:

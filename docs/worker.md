@@ -21,7 +21,7 @@ Read stdout continuously. Each message echoes `id` and `projectId`. Builds send 
 | `prompt` | `prompt` string | Apply [offline instructions](prompts.md) and return the new preview. |
 | `undo`, `redo`, `reset` | None | Preview the candidate, then move through history or reset to Orbit. Reset can be undone. |
 | `restore` | `revision` integer | Restore an earlier snapshot as a new revision. |
-| `export` | `format` of `ttf` (default) or `woff2` | Return the selected revision's compiled bytes. A cached TTF is identical to its preview. |
+| `export` | `format` of `ttf` (default), `otf`, `woff2`, `vttf` or `vwoff2` | Return the selected revision's compiled bytes. A cached TTF is identical to its preview. |
 | `save` | Optional boolean `includeChat` | Return `project`, a base64 .typecraft archive. Prompts are omitted by default. |
 | `drawing` | `glyph` and `drawing` | Save a [locked outline](glyphs.md) from a TTF result’s `glyphs` map. Only explicit null unlocks it. |
 | `model` | `prompt` and `provider` | Opt in to [model planning](providers.md) for this edit only. Validate and compile the result before committing. |
@@ -31,6 +31,18 @@ Read stdout continuously. Each message echoes `id` and `projectId`. Builds send 
 | `shutdown` | None | Cancel outstanding work, acknowledge, finish any native call and exit. |
 
 A preview or export returns `font` as base64 and `format` as a lowercase string. Previews use TTF. Pass decoded data to the host's save dialog or FontFace API. Only the dedicated credential request carries a key. Keep file paths outside the protocol.
+
+## Export validation
+
+A successful build includes `validation` with the requested `format`, the number of `checks` and an array of `warnings`. Each format has a separate report. Reusing the cached TTF also returns its original report. A failed variable build identifies incompatible drawings and leaves the current Regular proof, project and undo history intact. See the [format checks](variable.md).
+
+Variable files use ordinary `.ttf` and `.woff2` extensions. To request a variable TTF from the worker, send
+
+```json
+{"id":"b","projectId":"studio","method":"export","expectedRevision":1,"format":"vttf"}
+```
+
+In the interactive CLI use `/export Orbit.otf`, `/export-variable Orbit-Variable.ttf` or `/export-variable Orbit-Variable.woff2`. For batch output use `python -m typecraft -p "Use geometric" --variable -o Orbit-Variable.ttf`. Variable OTF is unsupported.
 
 ## Concurrency and recovery
 

@@ -34,6 +34,14 @@ button.primary:hover:not(:disabled) { background: #ce3800 }
 .popover { position: absolute; top: calc(100% + 8px); right: 0; width: max-content; min-width: 175px; padding: 8px; display: grid; gap: 3px; background: white; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px #31291c16 }
 .popover small { padding: 5px 9px }
 .popover button:not(.primary) { justify-content: start }
+.export-menu { width: min(236px, 92vw); max-height: calc(100dvh - 88px); overflow-y: auto }
+.export-menu > small:last-of-type { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 3px }
+.export-menu button { width: 100% }
+.export-report { margin: -3px 9px 7px; font-size: 13px; overflow-wrap: anywhere }
+.export-report small { padding: 0; display: flex; align-items: center; gap: 5px }
+.export-report svg { color: #348134; width: 14px; height: 14px }
+.export-report summary { color: #a1350a; cursor: pointer; margin-top: 3px }
+.export-report p { margin-top: 5px; color: var(--muted); line-height: 1.4 }
 .name .popover { left: 15px; padding: 14px; gap: 10px }
 .popover input { display: block; margin-top: 6px; width: 200px }
 .workspace { display: grid; grid-template-columns: clamp(265px,22vw,350px) minmax(0,1fr) clamp(246px,22vw,330px); min-height: 0 }

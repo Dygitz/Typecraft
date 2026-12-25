@@ -1,4 +1,4 @@
-"""Compile one Typecraft design into a static Regular font, without a server."""
+"""Compile one Typecraft design into a static or variable font, without a server."""
 
 import json
 import plistlib
@@ -7,6 +7,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .glyphs import apply_drawings, locks_from_dict
+from .variable import compile_variable, prepare_source
+
+FORMATS = ("ttf", "woff2", "otf", "vttf", "vwoff2")
 
 _PRESETS = (
     "geometric", "grotesque", "humanist", "rounded",
@@ -99,44 +102,63 @@ def _normalize_groups(ufo_dir: Path) -> None:
     kern_path.write_bytes(plistlib.dumps(updated))
 
 
-def _render(spec, overrides, format, locks, glyphs) -> bytes:
+def _render(spec, overrides, format, locks, glyphs, report) -> bytes:
     from fontcel import font, ufo, validate
     from fontcel.opentype import find_ots_sanitize
     from pc.build import build
 
     if not find_ots_sanitize():
         raise RuntimeError("OpenType Sanitizer is required to export fonts")
+    variable = format in ("vttf", "vwoff2")
+    if variable:
+        if locks:
+            raise RuntimeError("Variable export needs a Bold drawing for locked letters: "
+                               + ", ".join(sorted(locks)) + ". Unlock them or export a static font.")
+        spec["weights"] = [400, 700]
     with TemporaryDirectory(prefix="typecraft-") as folder:
         root = Path(folder)
         path = root / "brief.json"
         path.write_text(json.dumps(spec), encoding="ascii")
         # Emit editable sources only. Fontcel compiles after the edits.
         build(str(path), folder, quiet=True, formats=())
-        source = root / "sources" / (spec["family"].replace(" ", "") + "-Regular.ufo")
-        _normalize_groups(source)
-        family = ufo.decode(source)
+        sources = root / "sources"
+        name = spec["family"].replace(" ", "")
+        for source in sources.glob("*.ufo"):
+            _normalize_groups(source)
+            prepare_source(source, slab=spec["preset"] == "slab")
+        if variable:
+            data = compile_variable(sources / f"{name}.designspace", overrides, web=format == "vwoff2")
+        else:
+            family = ufo.decode(sources / f"{name}-Regular.ufo")
+            family = apply_drawings(family, overrides, locks, glyphs)
+            data = font.font_bytes(family, format)
 
-    family = apply_drawings(family, overrides, locks, glyphs)
-    data = font.font_bytes(family, format)
-    report = validate.validate_bytes(data, run_ots=True, run_external=False)
-    if not report["ok"]:
-        failures = [c["message"] for c in report["checks"] if c["status"] == "fail"]
+    result = validate.validate_bytes(data, run_ots=True, run_external=False,
+                                     required_text="AVATAR RŔ Ľďľť 0123456789")
+    checks = result["checks"]
+    if not result["ok"]:
+        failures = [c["message"] for c in checks if c["status"] == "fail"]
         raise RuntimeError("Font validation failed: " + "; ".join(failures))
+    if report is not None:
+        report.update(format=format, checks=len(checks),
+                      warnings=[c["message"] for c in checks if c["status"] == "warn"])
     return data
 
 
-def compile_font(document: dict, format: str = "ttf", *, glyphs: dict | None = None) -> bytes:
-    """Return validated TTF or WOFF2 bytes. Call off the UI thread.
+def compile_font(document: dict, format: str = "ttf", *, glyphs: dict | None = None,
+                 report: dict | None = None) -> bytes:
+    """Return a validated static or variable font. Call off the UI thread.
 
+    The optional report contains the format, check count and validation warnings.
     Invalid input raises ValueError. Dependency and generation failures raise
     RuntimeError so the caller can preserve the last good preview.
     """
-    if format not in ("ttf", "woff2"):
-        raise ValueError("Supported formats are ttf and woff2")
+    if format not in FORMATS:
+        raise ValueError("Supported formats are " + ", ".join(FORMATS))
     spec, overrides = _prepare(document)
     locks = locks_from_dict(document.get("locks", {}), len(overrides))
     try:
-        return _render(spec, overrides, format, locks, glyphs)
+        return _render(spec, overrides, format, locks, glyphs, report)
     except ImportError as exc:
         raise RuntimeError("Install the engine as described in docs/compiler.md") from exc
     except RuntimeError:

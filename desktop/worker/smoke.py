@@ -35,7 +35,7 @@ def smoke(executable):
                 proc.kill()
 
         with launch() as proc:
-            timer = Timer(240, stop_tree, args=(proc,))
+            timer = Timer(360, stop_tree, args=(proc,))
             timer.start()
             try:
                 exercise(proc)
@@ -65,14 +65,14 @@ def smoke(executable):
 
 
 def exercise(proc):
-    def request(method, rev, **params):
-
-        frame = dict(id=method, method=method, projectId="smoke", expectedRevision=rev, **params)
+    def request(method, rev, *, key=None, **params):
+        key = key or method
+        frame = dict(id=key, method=method, projectId="smoke", expectedRevision=rev, **params)
         print(f"Testing {method} at revision {rev}", flush=True)
         print(json.dumps(frame), file=proc.stdin, flush=True)
         for line in proc.stdout:
             event = json.loads(line)
-            if event["id"] != method or event["projectId"] != "smoke":
+            if event["id"] != key or event["projectId"] != "smoke":
                 raise RuntimeError("Unexpected worker reply")
             if event["type"] == "result":
                 return event
@@ -83,6 +83,13 @@ def exercise(proc):
     first = request("prompt", 0, prompt="Create a geometric font called Vega")
     if not base64.b64decode(first["font"], validate=True).startswith(b"\x00\x01\x00\x00"):
         raise RuntimeError("Missing TrueType preview")
+    for fmt, magic in (("otf", b"OTTO"), ("vttf", b"\x00\x01\x00\x00"), ("vwoff2", b"wOF2")):
+        result = request("export", 1, key=fmt, format=fmt)
+        if not base64.b64decode(result["font"], validate=True).startswith(magic):
+            raise RuntimeError(f"Missing {fmt} export")
+        report = result["validation"]
+        if report["format"] != fmt or not report["checks"]:
+            raise RuntimeError(f"Missing {fmt} validation")
     drawing = first["glyphs"]["R"]["current"]
     drawing["advance"] += 15
     edited = request("drawing", 1, glyph="R", drawing=drawing)

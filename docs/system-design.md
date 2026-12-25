@@ -90,7 +90,7 @@ Use the [pinned upstream sources](../THIRD_PARTY.md) through narrow adapters. Ge
 - **Fontcel** imports the editable sources, resolves glyph identities, applies edits and compiles the result. Check coverage, shaping, layout tables and OpenType Sanitizer results before export.
 - **Preview** renders actual font bytes. A variable axis may update instantly in the UI if the font exposes it. Changes to the underlying drawings require a validated rebuild. Never substitute CSS effects for exported geometry.
 
-The first release targets Latin designs within Punchcutter's eight presets. Freehand outlines, unrestricted styles, handwriting, variable weight families and OTF require separate tests.
+The editor targets Latin designs within Punchcutter's eight presets. [Variable export](variable.md) creates Regular and Bold masters, validates compatibility and replays relative edits on each master. Static OTF uses CFF outlines. Manual drawings currently have a Regular master only, so variable builds report locked letters without changing them.
 
 ## Preserving manual edits
 
@@ -101,7 +101,7 @@ The first release targets Latin designs within Punchcutter's eight presets. Free
 | Locked | Keep the saved outline and warn about metric or weight mismatches. |
 | Custom | Keep the independent drawing or construction data and validate its references. |
 
-Only generated and relative modes are required initially. A new double-storey a can have a different number of contours or points. Never transfer a manual point edit by index alone. Preserve the old drawing, show the candidate alongside it and let the designer resolve the conflict. Include accented composites and all affected masters in validation.
+The editor supports generated, relative and locked modes. A new double-storey a can have a different number of contours or points. Never transfer a manual point edit by index alone. Preserve the old drawing, show the candidate alongside it and let the designer resolve the conflict. Include accented composites and all affected masters in validation.
 
 ## Storage and privacy
 

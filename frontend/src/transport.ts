@@ -1,3 +1,4 @@
+import type { Format, Validation } from './exports'
 import { desktop } from './desktop'
 import type { Drawing, Glyphs } from './GlyphEditor'
 import type { ProviderConfig } from './Provider'
@@ -20,7 +21,7 @@ export interface Input {
   glyph?: string
   drawing?: Drawing | null
   prompt?: string
-  format?: 'ttf' | 'woff2'
+  format?: Format
   targetId?: string
   project?: string
 }
@@ -36,6 +37,8 @@ export interface Result {
   canRedo: boolean
   glyphs?: Glyphs
   font?: string
+  format?: Format
+  validation?: Validation
   project?: string
 }
 
