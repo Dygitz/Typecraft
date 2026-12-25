@@ -1,3 +1,4 @@
+import { formats, type Format, type Validation } from './exports'
 import { desktop } from './desktop'
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -6,7 +7,7 @@ import { ArrowUp, Check, ChevronDown, Download, FolderOpen, Italic, MoveHorizont
 import { Provider } from './Provider'
 import { Specimen } from './Specimen'
 import { Inspector } from './Inspector'
-import { download, readProject, useSession } from './session'
+import { readProject, useSession } from './session'
 import './style.css'
 
 const suggestions = [
@@ -22,6 +23,8 @@ function Studio() {
   const [selected, setSelected] = useState('A')
   const [menu, setMenu] = useState<'save' | 'export' | 'rename' | null>(null)
   const [notice, setNotice] = useState('')
+  const [reports, setReports] = useState<Partial<Record<Format, Validation>>>({})
+  useEffect(() => { setReports({}) }, [s])
   const picker = useRef<HTMLInputElement>(null)
   const thread = useRef<HTMLDivElement>(null)
   const family = s?.document.family ?? 'Orbit'
@@ -66,6 +69,29 @@ function Studio() {
     } catch (e) { setError(String(e)) }
   }
 
+  function exportOption(format: Format) {
+    const { label } = formats[format]
+    const report = reports[format]
+    return <div key={format}>
+      <button onClick={() => {
+        setMenu(null)
+        setNotice('')
+        void run({ method: 'export', format }, result => {
+          setReports(previous => ({ ...previous, [format]: result }))
+          setNotice(label + ' · ' + result.checks + ' checks' +
+            (result.warnings.length ? ' · Review warnings in Export' : ' · Validated'))
+        })
+      }}>{label}</button>
+      {report && <div className="export-report">
+        <small><Check />{report.checks} checks</small>
+        {!!report.warnings.length && <details>
+          <summary>Warnings ({report.warnings.length})</summary>
+          {report.warnings.map((warning, index) => <p key={index}>{warning}</p>)}
+        </details>}
+      </div>}
+    </div>
+  }
+
   const toggle = (key: typeof menu) => setMenu(key === menu ? null : key)
   return <>
     <header>
@@ -102,10 +128,14 @@ function Studio() {
         </div>
         <div className="dropdown">
           <button className="primary" disabled={disabled} onClick={() => toggle('export')} aria-expanded={menu === 'export'}><Download />Export</button>
-          {menu === 'export' && s && <div className="popover">
-            <small>Revision {s.revision}</small>
-            <button onClick={() => { setMenu(null); void download(family + '.ttf', s.bytes).catch(e => setError(String(e))) }}>TTF · Desktop</button>
-            <button onClick={() => { setMenu(null); void run({ method: 'export', format: 'woff2' }) }}>WOFF2 · Web</button>
+          {menu === 'export' && s && <div className="popover export-menu">
+            <small>Regular · Revision {s.revision}</small>
+            {exportOption('ttf')}
+            {exportOption('otf')}
+            {exportOption('woff2')}
+            <small>Variable · 400–700</small>
+            {exportOption('vttf')}
+            {exportOption('vwoff2')}
           </div>}
         </div>
       </div>

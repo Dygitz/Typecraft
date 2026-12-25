@@ -17,15 +17,18 @@ class Session:
     def __init__(self):
         self.history = History(Document("Untitled"))
         self._ttf = None
+        self._report = {}
 
     def edit(self, text: str) -> int:
         revision = self.history.revision
         current = self.history.at(revision)
         operations = plan(text, current.to_dict())
         candidate = current.apply(operations)
-        data = compile_font(candidate.to_dict())
+        report = {}
+        data = compile_font(candidate.to_dict(), report=report)
         self.history.apply(operations, expected_revision=revision, prompt=text)
         self._ttf = data
+        self._report = report
         return self.history.revision
 
     def move(self, *, redo: bool) -> None:
@@ -41,17 +44,23 @@ class Session:
         self.history.restore(revision, expected_revision=self.history.revision)
         self._ttf = None
 
-    def export(self, path: Path) -> None:
+    def export(self, path: Path, *, variable: bool = False) -> dict:
         fmt = path.suffix.lower().lstrip(".")
-        if fmt not in ("ttf", "woff2"):
-            raise ValueError("Choose a .ttf or .woff2 destination")
+        if variable:
+            if fmt not in ("ttf", "woff2"):
+                raise ValueError("Choose .ttf or .woff2 for a variable font")
+            fmt = "v" + fmt
+        elif fmt not in ("ttf", "otf", "woff2"):
+            raise ValueError("Choose a .ttf, .otf or .woff2 destination")
         if fmt == "ttf" and self._ttf is not None:
-            data = self._ttf
+            data, report = self._ttf, self._report
         else:
-            data = compile_font(self.history.current.to_dict(), fmt)
+            report = {}
+            data = compile_font(self.history.current.to_dict(), fmt, report=report)
         # Exclusive creation protects existing fonts, including case-insensitive paths.
         with path.open("xb") as output:
             output.write(data)
+        return report
 
     def describe(self) -> str:
         return f"Revision {self.history.revision}  {json.dumps(self.history.current.to_dict())}"
@@ -62,9 +71,19 @@ _HELP = """Enter an edit, for example:
   Tilt the R by 12 degrees
   Make it 15% wider and slightly heavier
 
-/show   /undo   /redo   /export Orbit.ttf   /export Orbit.woff2   /quit
+/show   /undo   /redo   /export Orbit.ttf   /export Orbit.otf   /export Orbit.woff2   /quit
+/export-variable Orbit-Variable.ttf   /export-variable Orbit-Variable.woff2
 /save Orbit.typecraft   /open Orbit.typecraft   /restore 2
 Use /save-chat to include successful prompts. Save before opening another project."""
+
+
+def _export(session: Session, path: Path, variable: bool) -> None:
+    report = session.export(path, variable=variable)
+    print(f"Exported revision {session.history.revision} to {path}")
+    if report:
+        print(f"{report['format']} · {report['checks']} validation checks")
+        for warning in report["warnings"]:
+            print(f"Warning: {warning}", file=sys.stderr)
 
 
 def interactive(session: Session) -> int:
@@ -96,10 +115,9 @@ def interactive(session: Session) -> int:
                                  include_chat=command == "/save-chat")
                     print(f"Saved revision {session.history.revision} to {path}")
                     continue
-            elif line.startswith("/export "):
-                path = Path(line[8:].strip()).expanduser()
-                session.export(path)
-                print(f"Exported revision {session.history.revision} to {path}")
+            elif command in ("/export", "/export-variable"):
+                path = Path(argument.strip()).expanduser()
+                _export(session, path, variable=command == "/export-variable")
                 continue
             elif line in ("/undo", "/redo"):
                 session.move(redo=line == "/redo")
@@ -115,10 +133,13 @@ def interactive(session: Session) -> int:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Design and export a font locally.")
     parser.add_argument("-p", "--prompt", action="append", help="An edit. Repeat in order.")
-    parser.add_argument("-o", "--output", type=Path, help="New TTF or WOFF2 file.")
+    parser.add_argument("-o", "--output", type=Path, help="New TTF, OTF or WOFF2 file.")
+    parser.add_argument("--variable", action="store_true", help="Build variable TTF or WOFF2 (400–700).")
     args = parser.parse_args(argv)
     if bool(args.prompt) != bool(args.output):
         parser.error("Use both --prompt and --output, or neither for an interactive session.")
+    if args.variable and not args.output:
+        parser.error("Use --variable with --output and --prompt.")
     session = Session()
     try:
         if not args.prompt:
@@ -126,8 +147,7 @@ def main(argv=None) -> int:
         for text in args.prompt:
             session.edit(text)
             print(session.describe())
-        session.export(args.output)
-        print(f"Exported to {args.output}")
+        _export(session, args.output, variable=args.variable)
         return 0
     except (OSError, ValueError, RuntimeError) as error:
         print(f"Error: {error}", file=sys.stderr)

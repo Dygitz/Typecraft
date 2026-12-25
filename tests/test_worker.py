@@ -7,6 +7,7 @@ import sys
 import threading
 import unittest
 from importlib.util import find_spec
+from unittest.mock import patch
 
 from typecraft.worker import Worker
 
@@ -52,6 +53,31 @@ class WorkerTests(unittest.TestCase):
         self.assertTrue(undone["canRedo"])
         self.assertEqual(undone["document"], state["document"])
         self.assertEqual(terminal(submit(worker, "redo", "redo", 2))["document"], edited["document"])
+
+    def test_exports_keep_their_own_reports_and_never_replace_the_preview(self):
+        def build(doc, fmt, *, report, glyphs=None):
+            if fmt == "vwoff2":
+                raise RuntimeError("Incompatible masters")
+            report.update(format=fmt, checks=4, warnings=["Layout"] if fmt == "vttf" else [])
+            return fmt.encode()
+
+        with patch("typecraft.worker.compile_font", build):
+            worker = self.worker(build)
+            proof = terminal(submit(worker, "preview", "prompt", prompt="Use rounded"))
+            for fmt in ("vttf", "otf", "woff2"):
+                exported = terminal(submit(worker, fmt, "export", 1, format=fmt))
+                self.assertEqual(exported["revision"], 1)
+                self.assertEqual(base64.b64decode(exported["font"]), fmt.encode())
+                self.assertEqual(exported["validation"]["format"], fmt)
+                self.assertEqual(exported["validation"]["warnings"], ["Layout"] if fmt == "vttf" else [])
+            rejected = terminal(submit(worker, "failure", "export", 1, format="vwoff2"))
+            self.assertEqual(rejected["code"], "BUILD_FAILED")
+            self.assertIn("Incompatible", rejected["message"])
+            invalid = terminal(submit(worker, "invalid", "export", 1, format="votf"))
+            self.assertEqual(invalid["code"], "INVALID_REQUEST")
+            again = terminal(submit(worker, "again", "export", 1))
+            for field in ("validation", "format", "font", "revision", "history"):
+                self.assertEqual(again[field], proof[field])
 
     def test_cancellation_fences_late_builds_and_state_stays_responsive(self):
         started, resume = threading.Event(), threading.Event()

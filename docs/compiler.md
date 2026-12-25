@@ -1,8 +1,9 @@
-# Static font compiler
+# Font compiler
 
 The Python entry point `typecraft.compiler.compile_font(document, format="ttf")`
-returns a validated Regular font as bytes. It accepts `ttf` and `woff2`. This
-stage runs locally without an AI provider or a Fontcel server.
+returns validated font bytes. It supports static Regular `ttf`, `woff2` and
+`otf`, plus [variable weight exports](variable.md) as `vttf` or `vwoff2`.
+Compilation runs locally without an AI provider or a Fontcel server.
 
 ## Developer setup
 
@@ -25,9 +26,10 @@ python -m unittest discover -s tests -p 'test_compiler.py' -v
 ```
 
 Keep the paths on `PYTHONPATH` for the session. On Windows, separate the
-three directories with semicolons. Only the static generation and editing
-modules are used. The integration test skips when the upstream packages
-are absent. Check that the test runs when validating a release.
+three directories with semicolons. If the Windows sanitizer executable is
+outside `PATH`, set `FONTCEL_OTS_SANITIZE` to its full .exe path. The integration
+test skips when the upstream packages are absent. Check that it runs when
+validating a release.
 
 ## Example
 
@@ -63,18 +65,18 @@ The calling application retains the recipe and revision history.
 
 1. Validate inputs and construct a narrow Punchcutter specification. Reject
    unknown properties, including file paths and custom Python glyph scripts.
-2. Generate a Regular UFO in a private temporary directory. Skip Punchcutter's
-   binary compilation and CLI.
+2. Generate a Regular UFO and, for variable output, a Bold UFO in a private
+   temporary directory. Skip Punchcutter's binary compilation and CLI.
 3. Alias unsupported kerning group IDs such as `public.kern1.a.ss01` in the
    temporary copy. Rewrite both sides of pair references. Keep original glyph
    names and group membership intact.
-4. Load the UFO into Fontcel, resolve the new glyph IDs by character and
-   apply all overrides in a batch.
+4. Annotate explicit collapsed handles and load the sources into Fontcel.
+   Resolve the new glyph IDs by character and apply overrides to each master.
 5. Compile the edited family and check the bytes with Fontcel and OpenType
    Sanitizer before returning them.
 
 Call this synchronous function in a worker. Each call performs a full build.
 Invalid requests raise `ValueError`. Missing dependencies, build errors and
 failed validation raise `RuntimeError`. On failure keep the last good preview
-and avoid committing the candidate revision. There is no variable master
-conversion, freehand outline replay or incremental cache in this adapter.
+and avoid committing the candidate revision. Pass an empty dict as `report`
+to receive the selected format, number of validation checks and any warnings.

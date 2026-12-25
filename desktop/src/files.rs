@@ -40,6 +40,11 @@ fn check_extension(path: &Path, ext: &str) -> Result<(), String> {
 
 fn validate(name: &str, content: &[u8]) -> Result<&'static str, String> {
     let (family, suffix) = name.rsplit_once('.').ok_or("Missing extension")?;
+    // The variable suffix is outside the 48-character family name budget.
+    let family = match suffix {
+        "ttf" | "woff2" => family.strip_suffix("-Variable").unwrap_or(family),
+        _ => family,
+    };
     if family.is_empty()
         || family.len() > 48
         || !family
@@ -53,6 +58,7 @@ fn validate(name: &str, content: &[u8]) -> Result<&'static str, String> {
             Ok("typecraft")
         }
         "ttf" if content.starts_with(b"\0\x01\0\0") => Ok("ttf"),
+        "otf" if content.starts_with(b"OTTO") => Ok("otf"),
         "woff2" if content.starts_with(b"wOF2") => Ok("woff2"),
         _ => Err("Invalid export".into()),
     }
@@ -92,6 +98,17 @@ fn persist(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn export_otf_and_variable_names_with_valid_signatures() {
+        assert_eq!(validate("Orbit.otf", b"OTTO"), Ok("otf"));
+        assert!(validate("Orbit.otf", b"wOF2").is_err());
+        let base = "A".repeat(48);
+        assert!(validate(&format!("{base}-Variable.ttf"), b"\0\x01\0\0").is_ok());
+        assert!(validate(&format!("{base}-Variable.woff2"), b"wOF2").is_ok());
+        assert!(validate(&format!("{base}x-Variable.woff2"), b"wOF2").is_err());
+        assert!(validate(&format!("{base}-Variable.otf"), b"OTTO").is_err());
+    }
+
     #[test]
     fn restrict_names_and_atomically_replace_the_selected_file() {
         assert!(validate("../Orbit.ttf", b"\0\x01\0\0").is_err());

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from threading import Lock
 
 from . import project, provider
-from .compiler import compile_font
+from .compiler import FORMATS, compile_font
 from .document import Document, History, StaleRevision
 from .prompt import plan
 
@@ -38,7 +38,7 @@ def _validate(r: dict) -> None:
         raise ValueError("Unknown method or unexpected request fields")
     if type(r.get("expectedRevision")) is not int or r["expectedRevision"] < 0:
         raise ValueError("Expected a nonnegative expectedRevision")
-    if method == "export" and r.get("format", "ttf") not in ("ttf", "woff2"):
+    if method == "export" and r.get("format", "ttf") not in FORMATS:
         raise ValueError("Unsupported export format")
     if method == "cancel" and not _id(r.get("targetId")):
         raise ValueError("Expected targetId")
@@ -75,6 +75,7 @@ class Worker:
         self._seen = deque(maxlen=1024)
         self._pending = None
         self._proof = None
+        self._proof_report = {}
         self._glyphs = {}
         self.closed = False
 
@@ -148,7 +149,8 @@ class Worker:
                     return reply(self._result(project=_encode(data)))
                 fmt = r.get("format", "ttf")
                 if method == "export" and fmt == "ttf" and self._proof is not None:
-                    return reply(self._result(font=self._proof, format="ttf", glyphs=self._glyphs))
+                    return reply(self._result(font=self._proof, format="ttf", glyphs=self._glyphs,
+                                              validation=self._proof_report))
                 if method == "export" and self._pending:
                     return reply(self._error("BUSY", "Wait for the active build or cancel it"))
 
@@ -222,7 +224,12 @@ class Worker:
                     self.history.apply(ops, expected_revision=r["expectedRevision"])
 
             glyphs = {}
-            options = {"glyphs": glyphs} if self._compiler is compile_font and fmt == "ttf" else {}
+            report = {}
+            options = {}
+            if self._compiler is compile_font:
+                options["report"] = report
+                if fmt == "ttf":
+                    options["glyphs"] = glyphs
             data = _encode(self._compiler(candidate.to_dict(), fmt, **options))
         except Exception as exc:
             with self._lock:
@@ -242,8 +249,9 @@ class Worker:
                 return job.reply(self._error("STALE_REVISION", str(exc)))
             if fmt == "ttf":
                 self._proof = data
+                self._proof_report = report
                 self._glyphs = glyphs
-            job.reply(self._result(font=data, format=fmt, glyphs=glyphs))
+            job.reply(self._result(font=data, format=fmt, glyphs=glyphs, validation=report))
 
     def close(self, *, drain=False) -> None:
         with self._lock:
