@@ -11,7 +11,7 @@ python -m typecraft.revise edit Orbit.typecraft no \
   --model your-model
 python -m typecraft.revise undo Orbit.typecraft
 python -m typecraft.revise redo Orbit.typecraft
-python -m typecraft.revise export Orbit.typecraft orbit-review
+python -m typecraft.revise export Orbit.typecraft orbit-review --proof
 ```
 
 Use `unlock` with the same arguments as `lock` to release a drawing. Each lock change, edit, undo and redo advances the revision number. Undo followed by a new edit starts a new branch and clears redo. If an operation fails, the old project remains usable.
@@ -24,7 +24,7 @@ Select one to eight distinct, unlocked characters per edit. A follow-up uses the
 
 ## Bring reviewed changes back
 
-Export prints the revision number and writes `source.json`, `brief.json`, `locks.json` and `proof.ttf` in a new directory. A lock file is a JSON array of distinct single-character strings in the font. Proofs without a lock file start unlocked.
+Export checks [the final TTF](quality.md) for the entire printable ASCII set by default. Use `--proof` to export a deliberate subset. It prints the revision number and writes `source.json`, `brief.json`, `locks.json`, `quality.json` and `proof.ttf` in a new directory. A lock file is a JSON array of distinct single-character strings in the font. Proofs without a lock file start unlocked.
 
 Use the exported directory as the input for [visual review](review.md). Choose a fresh output directory such as `corrections`. Inspect the proposed rendering and approve the exact changed letters. For example, if the review changed only `o` in an export of revision 4, run the following command.
 
