@@ -16,3 +16,7 @@ vendor/
 .DS_Store
 test-results/
 playwright-report/
+desktop/gen/
+desktop/binaries/
+desktop/notices/
+desktop/icons/icon.png

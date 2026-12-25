@@ -1,3 +1,4 @@
+import { desktop, encode } from './desktop'
 import { useEffect, useRef, useState } from 'react'
 import { Client, type Input, type Result } from './transport'
 
@@ -8,12 +9,14 @@ export type Snapshot = Omit<Result, 'font' | 'project'> & {
 }
 export type Turn = { text: string; revision: number; summary: string }
 
-export function download(name: string, bytes: Uint8Array<ArrayBuffer>) {
+export async function download(name: string, bytes: Uint8Array<ArrayBuffer>) {
+  if (desktop) return desktop.invoke<boolean>('save_file', { name, data: encode(bytes) })
   const link = document.createElement('a')
   link.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }))
   link.download = name
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+  return true
 }
 
 function decode(data: string) {
@@ -22,12 +25,7 @@ function decode(data: string) {
 
 export async function readProject(file: File) {
   if (file.size > 2 * 1024 * 1024) throw new Error('Projects must be 2 MiB or smaller.')
-  const bytes = new Uint8Array(await file.arrayBuffer())
-  let binary = ''
-  for (let i = 0; i < bytes.length; i += 8192) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 8192))
-  }
-  return btoa(binary)
+  return encode(new Uint8Array(await file.arrayBuffer()))
 }
 
 export function useSession() {
@@ -65,7 +63,7 @@ export function useSession() {
       const name = state.document.family
       if (command.method === 'save') {
         if (!project) throw new Error('The worker returned no project.')
-        download(name + '.typecraft', decode(project))
+        if (!await download(name + '.typecraft', decode(project))) return false
         setDirty(false)
         return true
       }
@@ -73,8 +71,7 @@ export function useSession() {
       const bytes = decode(font)
       if (command.method === 'export' && before) {
         if (state.revision !== expectedRevision) throw new Error('The preview changed. Export again.')
-        download(name + '.' + command.format, bytes)
-        return true
+        return await download(name + '.' + command.format, bytes)
       }
       if (state.revision < expectedRevision && command.method !== 'open') return false
       const face = await new FontFace('Proof-' + id, bytes).load()
@@ -98,7 +95,7 @@ export function useSession() {
       }
       return true
     } catch (e) {
-      if (valid()) setError(e instanceof Error ? e.message : 'The request failed.')
+      if (valid()) setError(e instanceof Error ? e.message : String(e))
       return false
     } finally {
       if (valid()) {
@@ -110,8 +107,24 @@ export function useSession() {
 
   useEffect(() => {
     try {
-      client.current = new Client()
-      void run({ method: 'export', format: 'ttf' })
+      const worker = client.current = new Client()
+      void run({ method: 'export', format: 'ttf' }).then(async ready => {
+        if (!worker.smoke || !desktop) return
+        // In --smoke-test mode exercise the packaged WebView, IPC, native
+        // compiler and real FontFace loader without opening file dialogs.
+        let success = false
+        try {
+          if (!ready || !await run({ method: 'prompt', prompt: 'Make it 10% wider' })) return
+          const proof = current.current
+          if (!proof || proof.face.status !== 'loaded' || proof.document.design.width !== 1.1) return
+          const check = await worker.request({
+            method: 'export', id: crypto.randomUUID(), expectedRevision: 1, format: 'ttf',
+          })
+          success = check.font === encode(proof.bytes)
+        } finally {
+          await desktop.invoke('finish_smoke', { success })
+        }
+      })
     } catch (e) {
       setError(String(e))
       setBusy('')
@@ -125,6 +138,10 @@ export function useSession() {
   }, [])
 
   useEffect(() => {
+    if (desktop) {
+      void desktop.invoke('mark_dirty', { dirty })
+      return
+    }
     if (!dirty) return
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true }
     window.addEventListener('beforeunload', warn)
