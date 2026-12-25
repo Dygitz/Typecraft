@@ -26,10 +26,12 @@ Keys travel through a dedicated worker command and are stored using macOS Keycha
 
 Use `https://api.groq.com/openai/v1/chat/completions` and `openai/gpt-oss-120b` or `openai/gpt-oss-20b`. With these combinations Typecraft requests [strict structured output](https://console.groq.com/docs/structured-outputs). Other model and endpoint combinations retain the standard chat request. Typecraft checks the returned edits and numeric limits locally in either case.
 
-Try “make a Halloween font” and then “keep the weight but make it wider”. The model can interpret themes through preset, proportions, stroke contrast and other supported settings. It cannot draw decorations such as cobwebs. To try a horror poster style offline, paste this into regular chat.
+Try “make a Halloween font” and then “keep the weight but make it wider”. The model can design [custom vector decorations](decorations.md), add drips and change proportions in the same revision. For a repeatable offline example, paste these lines into regular chat one at a time.
 
 ```text
-Use contrast, set stem to 112, set width to 0.82, set contrast to 0.48, set spacing to 1.12 and set slant to 6
+Make a Halloween font
+Make the drips shorter
+Make it 10% wider
 ```
 
 An empty edit list means the model proposed no changes. A cut-off response, malformed JSON, conflicting edits or an out-of-range setting also leaves the project unchanged. Typecraft reports the reason without displaying provider responses or making an extra paid request to correct them.
@@ -40,7 +42,7 @@ The packaged macOS worker uses the public CA roots shipped with certifi for clou
 
 ## Data and recovery
 
-The request body includes the model identifier, a fixed description of the supported editing operations, the current prompt (up to 500 characters), the preset and the explicit design values shown in the dialog. Cloud requests add a bearer authorization header. Avoid including secrets or sensitive information in prompts. Typecraft omits the family name, drawings, glyph overrides, sample text, conversation, project paths and font files unless you type information into the prompt yourself.
+The request body includes the model identifier, a fixed description of the supported editing operations, the current prompt (up to 500 characters), the preset, explicit design values and any active decoration recipes, including path strings. Review them in the dialog before sending. Cloud requests add a bearer authorization header. Avoid including secrets or sensitive information in prompts. Typecraft omits the family name, drawings, glyph overrides, sample text, conversation, project paths and font files unless you type information into the prompt yourself.
 
 The worker connects directly without system proxies or redirects. It uses a 30-second socket timeout and retries at most once after connection failures or HTTP 429, 502, 503 or 504. A retry can incur another charge. Certificate errors, invalid output and authentication failures stop immediately. Closing the dialog leaves a submitted job running. Cancel from the studio to discard the result.
 
@@ -50,7 +52,7 @@ The service must return a chat completion with JSON text in the first choice's m
 {"operations":[{"op":"set","key":"width","value":1.12}]}
 ```
 
-Only `set` and `glyph` operations are available to models. The worker accepts at most 64 KiB of response data and 1–16 nonconflicting operations. An invalid batch or failed compilation leaves the previous revision intact. Portable files retain accepted edits for offline replay. Free-form model prompts stay out of saved projects even when offline prompt history is included.
+Models can use `set`, `glyph`, `decorate` and `clear`. They cannot edit locks, execute code or access files. The worker accepts at most 64 KiB of response data and 1–16 nonconflicting operations. An invalid batch or failed compilation leaves the previous revision intact. Portable files retain accepted edits for offline replay. Free-form model prompts stay out of saved projects even when offline prompt history is included.
 
 ## Tests
 

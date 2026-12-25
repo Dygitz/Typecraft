@@ -69,3 +69,5 @@ Apply overrides in order, up to 256 per document. Supported targets are A–Z
 and a–z. The actions are `slant` (−30 to 30 degrees) and `advance` (−200 to
 200 font units). Bounds apply per edit. Compilation still needs to check that
 the combined edits produce a usable font.
+
+A document can also store [decorations](decorations.md). The `decorate` and `clear` operations affect generated outlines. Manual locks retain priority.

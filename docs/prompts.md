@@ -22,6 +22,10 @@ Try these prompts in sequence.
 
 Join instructions with commas or `and`. Put the preset first and edit each property at most once per prompt. Requests over 500 characters, unsupported clauses, competing edits or out-of-range changes raise `PromptError`. The caller can ask for clarification without applying a partial result.
 
+## Decorative prompts
+
+Use these as standalone messages. `Make a Halloween font` adds dripping capitals and sets narrow, high-contrast proportions. `Add drips` and `Add spikes` keep the current style. Specify a target and optional size in font units with `Add drips to all at 120`, `Add spikes to lowercase` or `Add spikes to AV at 80`. Use `Make the drips shorter`, `Make the spikes longer` or `Clear decorations`. For custom shapes use [Ask a model](decorations.md).
+
 ## Python API
 
 Run with `PYTHONPATH=engine` from the repository root.

@@ -65,6 +65,17 @@ export function Inspector({ snapshot, run, doc, send, reset, disabled, selected 
             <option key={name} value={name}>{name[0].toUpperCase() + name.slice(1)}</option>)}
         </select>
       </label>
+      {!!doc?.decorations?.length && <div className="decorations">
+        <div className="row"><strong>Decorations</strong>
+          <button onClick={() => send('Clear decorations')}>Clear all</button>
+        </div>
+        {doc.decorations.map(({ effect, target, size }, index) =>
+          <div className="layer" key={index}>
+            <b>{effect}</b><span>{target}</span>{size && <span>{size} units</span>}
+          </div>)}
+        {!!Object.keys(doc.locks ?? {}).length && <p>Locked letters keep their drawings.</p>}
+        <p>Static export only</p>
+      </div>}
       {controls.map(control => <Slider key={control[0]} control={control}
         current={Number(design[control[0]] ?? control[5])} send={send} />)}
       <div className="variant">a (lowercase)

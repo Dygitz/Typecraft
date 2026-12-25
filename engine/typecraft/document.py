@@ -8,6 +8,7 @@ from threading import Lock
 from types import MappingProxyType
 from typing import Literal, TypedDict
 
+from . import decoration
 from .glyphs import LockedDrawing, check_letter, locks_from_dict
 
 PRESETS = frozenset({
@@ -46,7 +47,15 @@ class SetDrawing(TypedDict):
     drawing: dict | None
 
 
-Operation = SetParameter | EditGlyph | SetDrawing
+class Decorate(TypedDict, total=False):
+    op: Literal["decorate", "clear"]
+    target: str
+    effect: str
+    size: int | float
+    path: str
+
+
+Operation = SetParameter | EditGlyph | SetDrawing | Decorate
 
 
 def _number(key: str, value: object, limits: dict) -> None:
@@ -97,6 +106,7 @@ class Document:
     design: Mapping[str, str | int | float] = field(default_factory=dict)
     overrides: tuple[Mapping, ...] = ()
     locks: Mapping[str, LockedDrawing] = field(default_factory=dict)
+    decorations: tuple[Mapping, ...] = ()
 
     def __post_init__(self) -> None:
         _parameter("family", self.family)
@@ -116,6 +126,9 @@ class Document:
         ):
             raise ValueError("Invalid drawing map")
         object.__setattr__(self, "locks", MappingProxyType(dict(self.locks)))
+        if not isinstance(self.decorations, tuple):
+            raise ValueError("Expected a tuple of decoration layers")
+        object.__setattr__(self, "decorations", decoration.layers(list(self.decorations)))
         object.__setattr__(self, "design", MappingProxyType(design))
         object.__setattr__(self, "overrides", tuple(map(_override, self.overrides)))
 
@@ -124,7 +137,7 @@ class Document:
         if (
             not isinstance(obj, dict)
             or "family" not in obj
-            or obj.keys() - {"family", "preset", "design", "overrides", "locks"}
+            or obj.keys() - {"family", "preset", "design", "overrides", "locks", "decorations"}
         ):
             raise ValueError("Invalid document fields")
         overrides = obj.get("overrides", [])
@@ -134,10 +147,13 @@ class Document:
             obj["family"], obj.get("preset", "geometric"),
             obj.get("design", {}), tuple(overrides),
             locks_from_dict(obj.get("locks", {}), len(overrides)),
+            decoration.layers(obj.get("decorations", [])),
         )
 
     def to_dict(self) -> dict:
         obj = self._recipe()
+        if self.decorations:
+            obj["decorations"] = [dict(edit) for edit in self.decorations]
         if self.locks:
             obj["locks"] = {char: lock.to_dict() for char, lock in self.locks.items()}
         return obj
@@ -156,6 +172,7 @@ class Document:
             raise ValueError("Expected a nonempty list of operations")
         result = self._recipe()
         locks = dict(self.locks)
+        layers = list(self.decorations)
         for op in operations:
             if not isinstance(op, dict):
                 raise ValueError("Expected an operation object")
@@ -168,6 +185,8 @@ class Document:
                 result["overrides"].append({
                     "glyph": op["glyph"], "op": op["action"], "value": op["value"],
                 })
+            elif op.get("op") in ("decorate", "clear"):
+                layers = decoration.revise(layers, op)
             elif op.get("op") == "drawing" and op.keys() == {"op", "glyph", "drawing"}:
                 char = op["glyph"]
                 check_letter(char)
@@ -178,7 +197,7 @@ class Document:
             else:
                 raise ValueError("Malformed or unsupported operation")
         return Document(result["family"], result["preset"], result["design"],
-                        tuple(result["overrides"]), locks)
+                        tuple(result["overrides"]), locks, tuple(layers))
 
 
 class StaleRevision(ValueError):

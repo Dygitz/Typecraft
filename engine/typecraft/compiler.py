@@ -1,11 +1,13 @@
 """Compile one Typecraft design into a static or variable font, without a server."""
 
+import io
 import json
 import plistlib
 import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from . import decoration
 from .glyphs import apply_drawings, locks_from_dict
 from .variable import compile_variable, prepare_source
 
@@ -39,7 +41,7 @@ def _prepare(document: dict) -> tuple[dict, list[dict]]:
     # Punchcutter accepts arbitrary Python source paths in its native spec.
     # Only synthesize known fields, even for documents loaded from disk.
     if not isinstance(document, dict) or document.keys() - {
-        "family", "preset", "design", "overrides", "locks"
+        "family", "preset", "design", "overrides", "locks", "decorations"
     }:
         raise ValueError("Expected a Typecraft design object")
     family = document.get("family")
@@ -102,7 +104,22 @@ def _normalize_groups(ufo_dir: Path) -> None:
     kern_path.write_bytes(plistlib.dumps(updated))
 
 
-def _render(spec, overrides, format, locks, glyphs, report) -> bytes:
+def _fit_ink(data):
+    """Include the final rounded outlines and composites in Windows clipping bounds."""
+    from fontTools.ttLib import TTFont
+
+    with TTFont(io.BytesIO(data), recalcBBoxes=False, recalcTimestamp=False) as font:
+        os2, head = font["OS/2"], font["head"]
+        if head.yMax <= os2.usWinAscent and -head.yMin <= os2.usWinDescent:
+            return data
+        os2.usWinAscent = max(os2.usWinAscent, head.yMax)
+        os2.usWinDescent = max(os2.usWinDescent, -head.yMin)
+        output = io.BytesIO()
+        font.save(output)
+        return output.getvalue()
+
+
+def _render(spec, overrides, format, locks, glyphs, report, decorations) -> bytes:
     from fontcel import font, ufo, validate
     from fontcel.opentype import find_ots_sanitize
     from pc.build import build
@@ -130,8 +147,10 @@ def _render(spec, overrides, format, locks, glyphs, report) -> bytes:
             data = compile_variable(sources / f"{name}.designspace", overrides, web=format == "vwoff2")
         else:
             family = ufo.decode(sources / f"{name}-Regular.ufo")
-            family = apply_drawings(family, overrides, locks, glyphs)
+            family = apply_drawings(family, overrides, locks, glyphs, decorations)
             data = font.font_bytes(family, format)
+            if decorations:
+                data = _fit_ink(data)
 
     result = validate.validate_bytes(data, run_ots=True, run_external=False,
                                      required_text="AVATAR RŔ Ľďľť 0123456789")
@@ -157,8 +176,11 @@ def compile_font(document: dict, format: str = "ttf", *, glyphs: dict | None = N
         raise ValueError("Supported formats are " + ", ".join(FORMATS))
     spec, overrides = _prepare(document)
     locks = locks_from_dict(document.get("locks", {}), len(overrides))
+    layers = decoration.layers(document.get("decorations", []))
+    if layers and format in ("vttf", "vwoff2"):
+        raise ValueError("Decorations require a static font. Choose TTF, OTF or WOFF2.")
     try:
-        return _render(spec, overrides, format, locks, glyphs, report)
+        return _render(spec, overrides, format, locks, glyphs, report, layers)
     except ImportError as exc:
         raise RuntimeError("Install the engine as described in docs/compiler.md") from exc
     except RuntimeError:

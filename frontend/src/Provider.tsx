@@ -104,7 +104,7 @@ export function Provider({ prompt, doc, run, disabled, error, onSent }: Props) {
           </div>
         </>}
         <label>Prompt to send
-          <textarea maxLength={500} rows={3} value={draft} placeholder="Describe a change…"
+          <textarea maxLength={500} rows={3} value={draft} placeholder="Try dripping capitals or cut a star into the I…"
             onChange={e => setDraft(e.target.value)} />
         </label>
         <div className="outgoing">
@@ -113,6 +113,11 @@ export function Provider({ prompt, doc, run, disabled, error, onSent }: Props) {
             {cloud ? ' Your saved key authenticates this request. The provider may retain data or charge for usage.'
               : ' Choose a trusted loopback service. It may forward data.'}</p>
           <code>{JSON.stringify({ preset: doc?.preset, design })}</code>
+          {!!doc?.decorations?.length && <details>
+            <summary>Also sends {doc.decorations.length} decoration {doc.decorations.length === 1 ? 'layer' : 'layers'}</summary>
+            <code>{JSON.stringify(doc.decorations)}</code>
+          </details>}
+          <p>Models can reshape A–Z and a–z. Locked drawings stay fixed. Decorated fonts export as TTF, OTF or WOFF2.</p>
           <p>Typecraft may retry once. Regular chat stays offline.</p>
         </div>
         {outcome && <p role="status">{outcome === 'error' ? error || 'Request failed.' : outcome}</p>}

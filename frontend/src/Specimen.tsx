@@ -25,7 +25,9 @@ export function Specimen({ snapshot, selected, select }: {
   const size = manualSize ?? fit
   const [filter, setFilter] = useState<Filter>('All')
   const [sample, setSample] = useState<string | null>(null)
-  const family = snapshot?.document.family ?? 'Orbit'
+  const name = snapshot?.document.family ?? 'Orbit'
+  const layers = snapshot?.document.decorations
+  const family = layers?.some(layer => layer.target === 'uppercase') ? name.toUpperCase() : name
   const font = snapshot?.face.family ?? 'sans-serif'
   const letters = filter === 'All' ? Object.values(groups).join('') : groups[filter]
   const [guides, setGuides] = useState([.7, .5, 0, -.2])

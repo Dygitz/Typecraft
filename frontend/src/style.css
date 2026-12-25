@@ -164,3 +164,11 @@ output { min-width: 45px; font-size: 14px; text-align: right; font-variant-numer
 @supports (field-sizing: content) {
   .sentence { field-sizing: content; height: auto; min-height: 1.45em; max-height: 6em }
 }
+
+.decorations { margin-top: 18px; padding: 10px 12px; background: var(--canvas); border-radius: 8px; font-size: 13px }
+.decorations .row { min-height: 28px }
+.decorations button { padding: 4px; text-decoration: underline; text-underline-offset: 3px }
+.decorations .layer { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 }
+.decorations .layer b { text-transform: capitalize }
+.decorations .layer span:first-of-type { flex: 1; overflow-wrap: anywhere }
+.decorations p { margin: 6px 0 0; color: #635e56 }
