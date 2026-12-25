@@ -24,7 +24,7 @@ Join instructions with commas or `and`. Put the preset first and edit each prope
 
 ## Decorative prompts
 
-Use these as standalone messages. `Make a Halloween font` adds dripping capitals and sets narrow, high-contrast proportions. `Add drips` and `Add spikes` keep the current style. Specify a target and optional size in font units with `Add drips to all at 120`, `Add spikes to lowercase` or `Add spikes to AV at 80`. Use `Make the drips shorter`, `Make the spikes longer` or `Clear decorations`. For custom shapes use [Ask a model](decorations.md).
+Use these as standalone messages. `Dripping capitals` adds 125-unit drips to the uppercase letters while preserving the existing design. `Make a Halloween font` adds dripping capitals and sets narrow, high-contrast proportions. `Add drips` and `Add spikes` keep the current style. Specify a target and optional size in font units with `Add drips to all at 120`, `Add spikes to lowercase` or `Add spikes to AV at 80`. Use `Make the drips shorter`, `Make the spikes longer` or `Clear decorations`. For custom shapes use [Ask a model](decorations.md).
 
 ## Python API
 

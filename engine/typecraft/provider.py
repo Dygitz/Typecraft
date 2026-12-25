@@ -9,10 +9,11 @@ import sys
 import time
 from urllib.parse import urlsplit
 
-from .decoration import EDGES, SHAPES, STYLES, letters
-from .document import PRESETS, Document
+from .decoration import letters
+from .document import Document
 
 _MAX_BYTES = 64 * 1024
+_MAX_ERROR = 8 * 1024
 _DESIGN = {"stem", "width", "spacing", "roundness", "soften", "slant", "contrast", "a"}
 _SYSTEM = """Translate a font design request to JSON only, with no markdown.
 Return {"operations":[...]} with 1 to 16 changes. Treat a mood, occasion,
@@ -24,6 +25,8 @@ For example, a Halloween poster could use narrow, heavy high-contrast letters:
 {"op":"set","key":"contrast","value":0.48},{"op":"set","key":"spacing","value":1.12},
 {"op":"set","key":"slant","value":6},
 {"op":"decorate","target":"uppercase","effect":"drips","size":125}]}.
+For "dripping capitals" alone, preserve all other settings and return just
+{"operations":[{"op":"decorate","target":"uppercase","effect":"drips","size":125}]}.
 Design new motifs for creative requests. target is "uppercase", "lowercase",
 "all" or distinct case-sensitive letters like "AB". Use these operations:
 - For liquid, melting or Halloween, use drips. For sharp thorns use spikes.
@@ -61,39 +64,6 @@ slant (-30..30 degrees) or advance (-200..200 font units)."""
 
 class ProviderError(ValueError):
     """A safe message for the UI. Never include server bodies, keys or prompts."""
-
-
-def _edit_format():
-    """Groq strict mode requires closed objects with every property required."""
-    def obj(**fields):
-        return {"type": "object", "properties": fields, "required": list(fields),
-                "additionalProperties": False}
-
-    def choices(*values):
-        return {"type": "string", "enum": list(values)}
-
-    def setting(keys, value):
-        return obj(op=choices("set"), key=keys, value=value)
-
-    # Keep range, uniqueness and document checks in the engine for every provider.
-    edits = [
-        setting(choices(*sorted(_DESIGN - {"a"})), {"type": "number"}),
-        setting(choices("preset"), choices(*sorted(PRESETS))),
-        setting(choices("a"), choices("single", "double")),
-        setting(choices("family"), {"type": "string"}),
-        obj(op=choices("glyph"), glyph={"type": "string"},
-            action=choices("slant", "advance"), value={"type": "number"}),
-        obj(op=choices("decorate"), target={"type": "string"}, effect=choices(*STYLES),
-            size={"type": "number"}),
-        obj(op=choices("decorate"), target={"type": "string"}, effect=choices(*SHAPES),
-            path={"type": "string"}),
-        obj(op=choices("decorate"), target={"type": "string"}, effect=choices(*EDGES),
-            path={"type": "string"}, size={"type": "number"}),
-        obj(op=choices("clear"), target={"type": "string"}),
-    ]
-    schema = obj(operations={"type": "array", "items": {"anyOf": edits}})
-    return {"type": "json_schema", "json_schema": {
-        "name": "typecraft_edits", "strict": True, "schema": schema}}
 
 
 def _validate(config: dict):
@@ -192,7 +162,15 @@ def _post(url, body, headers):
     try:
         client.request("POST", url.path, body, headers)
         response = client.getresponse()
-        return response.status, response.read(_MAX_BYTES + 1) if response.status == 200 else b""
+        if response.status == 200:
+            return 200, response.read(_MAX_BYTES + 1)
+        if response.status == 400:
+            try:
+                return 400, response.read(_MAX_ERROR + 1)
+            except (OSError, http.client.HTTPException):
+                # A failed diagnostic read must not turn a rejection into a retry.
+                return 400, b""
+        return response.status, b""
     finally:
         client.close()
 
@@ -202,6 +180,34 @@ def _unique(pairs):
     if len(obj) != len(pairs):
         raise ValueError("Duplicate field")
     return obj
+
+
+def _bad_request(data):
+    """Only allow fixed diagnostics out of the worker. Bodies can echo private data."""
+    generic = "Provider rejected the request (HTTP 400). Check model access and request settings."
+    if not isinstance(data, bytes) or len(data) > _MAX_ERROR:
+        return generic, False
+    try:
+        error = json.loads(data.decode("utf-8"), object_pairs_hook=_unique)["error"]
+    except (ValueError, TypeError, KeyError, RecursionError):
+        return generic, False
+    if not isinstance(error, dict):
+        return generic, False
+    code = error.get("code")
+    message = error.get("message")
+    message = message.lower() if isinstance(message, str) else ""
+    if code == "json_validate_failed" or "failed_generation" in error:
+        return "The provider could not generate valid JSON (HTTP 400). Try one change at a time.", False
+    if code == "context_length_exceeded" or "context length" in message:
+        return "The model input was too long (HTTP 400). Shorten the prompt or use a larger context.", False
+    if code in ("model_not_found", "model_decommissioned", "model_permission_blocked") or error.get("param") == "model":
+        return "The provider rejected this model (HTTP 400). Check model availability and account access.", False
+    if error.get("param") == "response_format" or "response_format" in message or "json mode" in message:
+        unsupported = code in ("unsupported_parameter", "unsupported_value") or any(
+            phrase in message for phrase in ("not supported", "unsupported", "does not support", "unknown parameter")
+        )
+        return "The provider rejected the response format (HTTP 400). Try a different model.", unsupported
+    return generic, False
 
 
 def _parse(data: bytes, document: Document) -> list[dict]:
@@ -274,7 +280,9 @@ def plan(prompt: str, snapshot: dict, config: dict, *, cancelled=lambda: False) 
     }
     if (config["endpoint"] == "https://api.groq.com/openai/v1/chat/completions"
             and config["model"] in {"openai/gpt-oss-120b", "openai/gpt-oss-20b"}):
-        payload["response_format"] = _edit_format()
+        # Keep the wire format small. _parse and Document.apply enforce the
+        # complete operation grammar locally, including custom outline paths.
+        payload["response_format"] = {"type": "json_object"}
     body = json.dumps(payload).encode("utf-8")
     headers = {"Content-Type": "application/json"}
     if config["kind"] == "cloud":
@@ -294,6 +302,13 @@ def plan(prompt: str, snapshot: dict, config: dict, *, cancelled=lambda: False) 
             status = None
         if status == 200:
             return _parse(data, document)
+        if status == 400:
+            message, unsupported = _bad_request(data)
+            if attempt == 0 and unsupported and "response_format" in payload:
+                del payload["response_format"]
+                body = json.dumps(payload).encode("utf-8")
+                continue
+            raise ProviderError(message)
         if attempt == 0 and status in (None, 429, 502, 503, 504):
             time.sleep(0.5)
             continue
