@@ -2,6 +2,7 @@
 
 import json
 import ssl
+import sys
 import unittest
 from unittest.mock import Mock, patch
 
@@ -66,7 +67,7 @@ class ProviderTests(unittest.TestCase):
                 provider.plan("Hi", self.snapshot, CLOUD | {"endpoint": url})
         self.https.assert_not_called()
         provider.plan("Hi", self.snapshot, CLOUD)
-        self.https.assert_called_once_with("service.example", None, timeout=30)
+        self.https.assert_called_once_with("service.example", None, timeout=30, context=None)
         _, _, body, headers = self.https.return_value.request.call_args.args
         self.assertEqual(headers["Authorization"], "Bearer " + FAKE)
         self.assertNotIn(FAKE.encode(), body)
@@ -75,6 +76,30 @@ class ProviderTests(unittest.TestCase):
         with self.assertRaises(provider.ProviderError):
             provider.plan("Hi", self.snapshot, CLOUD)
         self.assertEqual(self.https.call_count, 1)
+
+    def test_packaged_mac_uses_bundled_roots_for_groq(self):
+        groq = dict(kind="cloud", model="openai/gpt-oss-120b",
+                    endpoint="https://api.groq.com/openai/v1/chat/completions")
+        provider.credential(groq, FAKE)
+        bundle = Mock()
+        bundle.where.return_value = "/bundle/cacert.pem"
+        with patch.object(sys, "platform", "darwin"), patch.object(sys, "frozen", True, create=True), \
+                patch.dict(sys.modules, {"certifi": bundle}), patch.object(ssl, "create_default_context") as make:
+            provider.plan("Make it wide", self.snapshot, groq)
+        make.assert_called_once_with(cafile="/bundle/cacert.pem")
+        self.https.assert_called_once_with("api.groq.com", None, timeout=30, context=make.return_value)
+        self.assertEqual(self.https.return_value.request.call_args.args[1], "/openai/v1/chat/completions")
+
+    def test_unreadable_bundle_fails_before_network_without_retry(self):
+        provider.credential(CLOUD, FAKE)
+        with patch.object(sys, "platform", "darwin"), patch.object(sys, "frozen", True, create=True), \
+                patch.dict(sys.modules, {"certifi": Mock()}), \
+                patch.object(ssl, "create_default_context", side_effect=FileNotFoundError(FAKE)):
+            with self.assertRaisesRegex(provider.ProviderError, "certificates") as error:
+                provider.plan("Make it wide", self.snapshot, CLOUD)
+        self.assertNotIn(FAKE, str(error.exception))
+        self.https.assert_not_called()
+        self.sleep.assert_not_called()
 
     def test_invalid_configuration_fails_before_keychain_or_network(self):
         for config in [

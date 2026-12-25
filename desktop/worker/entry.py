@@ -20,6 +20,17 @@ def sanitizer_path():
 
 
 def main():
+    if sys.argv[1:] == ["--check-cloud-tls"]:
+        import ssl
+        from typecraft.provider import cloud_context
+
+        context = cloud_context()
+        if (context is None or not context.check_hostname or context.verify_mode != ssl.CERT_REQUIRED
+                or not context.cert_store_stats()["x509_ca"]):
+            raise RuntimeError("Missing or invalid bundled cloud trust store")
+        print("Verified packaged cloud trust store")
+        return
+
     if os.environ.get("TYPECRAFT_WORKER_DIAGNOSTICS") == "1":
         import faulthandler
         faulthandler.dump_traceback_later(90, repeat=True)

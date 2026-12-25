@@ -20,6 +20,13 @@ def smoke(executable):
         env.update(HOME=directory, TMPDIR=directory, TEMP=directory, TMP=directory,
                    PATH=directory, OPENBLAS_NUM_THREADS="1")
 
+        if sys.platform == "darwin":
+            # Simulate a Mac without the build runner's OpenSSL files. No
+            # provider network access or keychain credentials are required.
+            subprocess.run([str(executable.resolve()), "--check-cloud-tls"], cwd=directory,
+                           env=dict(env, SSL_CERT_FILE=str(Path(directory) / "missing.pem"),
+                                    SSL_CERT_DIR=directory), check=True, timeout=60)
+
         def launch():
             return subprocess.Popen(
                 [str(executable.resolve())], cwd=directory, env=env,
