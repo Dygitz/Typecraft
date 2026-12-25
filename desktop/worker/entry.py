@@ -22,7 +22,7 @@ def sanitizer_path():
 def main():
     if os.environ.get("TYPECRAFT_WORKER_DIAGNOSTICS") == "1":
         import faulthandler
-        faulthandler.dump_traceback_later(90, exit=True)
+        faulthandler.dump_traceback_later(90, repeat=True)
     if sys.platform == "linux":
         # The one-file loader supervises the Python process. Don't leave the
         # latter running if the desktop has to kill an unresponsive loader.
@@ -38,6 +38,13 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     os.environ["FONTCEL_OTS_SANITIZE"] = str(sanitizer_path())
     os.environ["PUNCHCUTTER_TELEMETRY"] = "0"
+
+    if sys.platform == "win32":
+        # Initialize NumPy's native runtime on the main thread. Loading it
+        # from a build thread while the Windows CRT is blocked reading the
+        # next pipe frame can deadlock on the very first preview.
+        os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+        import numpy  # noqa: F401
 
     from typecraft.worker import main as run
     run()
