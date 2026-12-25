@@ -60,6 +60,10 @@ For a reproducible build, pass each instruction separately. This writes a single
 python -m typecraft -p "Use rounded" -p "Rename it to Lumen" -p "Make it 5% narrower" -o Lumen.ttf
 ```
 
+### Experimental original lettering
+
+The [prompt-to-proof CLI](docs/proof.md) can ask a model to draw up to eight distinct letters from scratch. It produces a small TTF, editable vector source, a rendered sample and diagnostics. This experiment runs separately from the desktop editor. For a complete alphabet today, use the preset workflow above.
+
 ## Development
 
 The [document](docs/document.md) and [prompt](docs/prompts.md) modules use the standard library. Run the tests from the repository root after the [compiler setup](docs/compiler.md#developer-setup).
