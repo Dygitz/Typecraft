@@ -35,7 +35,8 @@ def write_notices(root, destination):
     python_license = next((path for path in licenses if path.is_file()), None)
     if not python_license:
         raise RuntimeError("Python distribution license file missing")
-    texts = [(root / "LICENSE").read_text(), (root / "THIRD_PARTY.md").read_text(),
+    texts = [(root / "LICENSE").read_text(encoding="utf-8"),
+             (root / "THIRD_PARTY.md").read_text(encoding="utf-8"),
              Path(fontcel).with_name("THIRD_PARTY_NOTICES.txt").read_text(encoding="utf-8"),
              f"Python {sys.version.split()[0]}\n{python_license.read_text(encoding='utf-8')}"]
     for dist in dependencies([root / "requirements-engine.txt", root / "requirements-provider.txt",
@@ -46,6 +47,6 @@ def write_notices(root, destination):
                       or "licenses" in f.parts)]
         if not files:
             raise RuntimeError(f"Missing wheel notices for {dist.name}")
-        texts.extend(f.locate().read_text(encoding="utf-8", errors="replace") for f in files)
+        texts.extend(f.locate().read_text(encoding="utf-8", errors="replace") for f in sorted(files, key=str))
     destination.mkdir(parents=True, exist_ok=True)
-    (destination / "worker.txt").write_text("\n\n".join(texts), encoding="utf-8")
+    (destination / "worker.txt").write_text("\n\n".join(texts), encoding="utf-8", newline="\n")

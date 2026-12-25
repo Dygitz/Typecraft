@@ -50,8 +50,15 @@ jobs:
           npx playwright install --with-deps chromium --only-shell
           npm test
   desktop:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v6
         with:
@@ -77,35 +84,59 @@ jobs:
           path: vendor/fontcel
           persist-credentials: false
       - name: Set up Linux build dependencies
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev
+      - name: Set up the build environment
+        run: |
           rustup default stable
           npm --prefix frontend ci
           npm --prefix frontend run build
-      - name: Freeze the native engine and collect notices
-        run: |
           python -m venv .venv
-          source .venv/bin/activate
-          python -m pip install -r requirements-engine.txt -r requirements-provider.txt -r desktop/worker/requirements.txt
-          export PYTHONPATH="$GITHUB_WORKSPACE/vendor/punchcutter/skills/punchcutter/scripts:$GITHUB_WORKSPACE/vendor/fontcel"
-          python desktop/worker/build.py --output desktop/binaries/typecraft-worker-x86_64-unknown-linux-gnu
+          if [[ "$RUNNER_OS" = Windows ]]; then
+            echo "BUILD_PYTHON=.venv/Scripts/python.exe" >> "$GITHUB_ENV"
+          else
+            echo "BUILD_PYTHON=.venv/bin/python" >> "$GITHUB_ENV"
+          fi
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop
           cache-on-failure: true
-      - name: Check file handling and build the desktop package
-        working-directory: desktop
+      - name: Freeze Python and native font dependencies
+        timeout-minutes: 8
         run: |
-          cargo test --locked
-          cargo build --locked
-          npx --yes @tauri-apps/cli@2.13.1 bundle --debug --bundles deb
-      - name: Test worker shutdown, archive recovery and font exports
-        run: .venv/bin/python desktop/worker/smoke.py desktop/binaries/typecraft-worker-x86_64-unknown-linux-gnu
+          "$BUILD_PYTHON" -m pip install -r requirements-engine.txt -r requirements-provider.txt -r desktop/worker/requirements.txt
+          "$BUILD_PYTHON" desktop/package.py --step freeze
+      - name: Exercise the frozen compiler, reopen and export
+        timeout-minutes: 7
+        run: '"$BUILD_PYTHON" desktop/package.py --step worker'
+      - name: Build and test the locked release host
+        timeout-minutes: 16
+        run: |
+          "$BUILD_PYTHON" desktop/package.py --step compile
+          cargo test --release --locked --manifest-path desktop/Cargo.toml
+      - name: Package the release and check native launch
+        timeout-minutes: 6
+        run: '"$BUILD_PYTHON" desktop/package.py --step bundle'
       - name: Run the installed studio offline without system Python
+        if: runner.os == 'Linux'
         run: |
           mkdir smoke
-          cp desktop/target/debug/bundle/deb/*.deb smoke/
+          cp desktop/artifacts/*.deb smoke/
           docker build -f desktop/Smoke.Dockerfile -t typecraft-smoke smoke
-          timeout 150 docker run --rm --network none typecraft-smoke | tee smoke.log
+          timeout 240 docker run --rm --network none typecraft-smoke | tee smoke.log
           grep -Fx TYPECRAFT_SMOKE_OK smoke.log
+      - name: Verify package and metadata checksums
+        working-directory: desktop/artifacts
+        run: |
+          if [[ "$RUNNER_OS" = macOS ]]; then shasum -a 256 -c *.sha256
+          else sha256sum -c *.sha256
+          fi
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Typecraft-${{ matrix.os }}-${{ github.sha }}
+          path: desktop/artifacts/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
