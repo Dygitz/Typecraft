@@ -1,1 +1,2 @@
 pyinstaller==6.19.0
+certifi==2026.11.20 ; sys_platform == "darwin"

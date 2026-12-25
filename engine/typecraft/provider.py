@@ -107,12 +107,26 @@ def credential(config: dict, secret: str) -> None:
     _key(config["endpoint"], secret)
 
 
+def cloud_context() -> ssl.SSLContext | None:
+    # A frozen Mac worker cannot rely on OpenSSL's build-machine CA paths.
+    # Elsewhere leave HTTPSConnection's platform defaults intact.
+    if sys.platform != "darwin" or not getattr(sys, "frozen", False):
+        return None
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except (ImportError, OSError):
+        raise ProviderError("Cannot load bundled certificates. Reinstall Typecraft.") from None
+
+
 def _post(url, body, headers):
     # Direct connections never consult proxy settings, follow redirects, or
     # attach credentials from .netrc. Pin localhost to an actual loopback IP.
     host = "127.0.0.1" if url.hostname == "localhost" else url.hostname
-    connection = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
-    client = connection(host, url.port, timeout=30)
+    if url.scheme == "https":
+        client = http.client.HTTPSConnection(host, url.port, timeout=30, context=cloud_context())
+    else:
+        client = http.client.HTTPConnection(host, url.port, timeout=30)
     try:
         client.request("POST", url.path, body, headers)
         response = client.getresponse()

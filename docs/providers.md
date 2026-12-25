@@ -22,6 +22,8 @@ python -m pip install -r requirements-provider.txt
 
 Keys travel through a dedicated worker command and are stored using macOS Keychain, Windows Credential Manager or Linux Secret Service. If the system store is locked, unavailable or unsupported, cloud access fails. Typecraft has no plaintext fallback. In development, run only trusted code and avoid recording worker frames or browser traffic. Endpoint and model choices last for the current studio session.
 
+The packaged macOS worker uses the public CA roots shipped with certifi for cloud HTTPS. Certificate and hostname checks stay enabled. A private CA installed only in macOS Keychain will not be trusted by this bundle. If verification fails, check the URL and system clock and whether your network intercepts HTTPS. Changing the API key cannot fix a TLS handshake failure.
+
 ## Data and recovery
 
 The request body includes the model identifier, a fixed description of the supported editing operations, the current prompt (up to 500 characters), the preset and the explicit design values shown in the dialog. Cloud requests add a bearer authorization header. Avoid including secrets or sensitive information in prompts. Typecraft omits the family name, drawings, glyph overrides, sample text, conversation, project paths and font files unless you type information into the prompt yourself.
