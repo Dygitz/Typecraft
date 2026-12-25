@@ -140,7 +140,7 @@ def _accents(family, letters, advances):
     return dependents
 
 
-def apply_drawings(family, overrides, locks, previews):
+def apply_drawings(family, overrides, locks, previews, decorations=()):
     """Build independent generated and locked alternatives. Only the latter exports."""
     from fontcel import edits
 
@@ -154,6 +154,11 @@ def apply_drawings(family, overrides, locks, previews):
     if overrides:
         ops = [_relative(chars[e["glyph"]], e) for e in overrides]
         family = edits.apply_batch(family, ops).family
+        chars = letters()
+
+    if decorations:
+        from .outline import decorate
+        family = decorate(family, chars, decorations)
         chars = letters()
 
     generated = {}

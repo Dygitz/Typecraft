@@ -23,6 +23,8 @@ npm --prefix frontend run dev
 
 Open the loopback address printed by Vite. Try `Create a geometric font called Vega`, then `Tilt the R by 12 degrees` and `Make it 10% wider`. Click the specimen to type your own sample. Select a letter in the grid and choose **Edit outline** to [move nodes and lock a drawing](docs/glyphs.md), or use **History** to restore an earlier design.
 
+Try `Make a Halloween font` in regular chat, then `Make the drips longer`. For a shape of your own, choose **Ask a model** and describe the curves or cutouts you want. [Decorations](docs/decorations.md) regenerate with the font and export in static TTF, OTF and WOFF2.
+
 **Save project** downloads an editable `.typecraft` archive. Prompt text is optional. **Open** resumes the design and its history. **Export** offers static TTF, OTF and WOFF2, plus [variable TTF and WOFF2](docs/variable.md) with a continuous weight axis from Regular (400) to Bold (700). The studio preview stays at Regular. Open Export again to review validation results for this revision. Locked drawings have only a Regular outline. Keep them for static export or save a copy and unlock them before building a variable family. Save before reloading or closing the tab. Sample text and zoom belong to the current view.
 
 Each tab runs its own [Python worker](docs/worker.md) through a loopback-only Vite bridge. To choose an interpreter, set `TYPECRAFT_PYTHON` to its absolute path. The static build alone has no worker connection.

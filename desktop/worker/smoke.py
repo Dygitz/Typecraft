@@ -110,7 +110,11 @@ def exercise(proc):
     web = request("export", 2, format="woff2")
     if not base64.b64decode(web["font"], validate=True).startswith(b"wOF2"):
         raise RuntimeError("Missing WOFF2 export")
-    request("shutdown", 2)
+    decorated = request("prompt", 2, key="theme", prompt="Make a Halloween font")
+    points = [p for c in decorated["glyphs"]["H"]["current"]["contours"] for p in c["points"]]
+    if min(p["y"] for p in points) > -80:
+        raise RuntimeError("Packaged worker did not draw the Halloween drips")
+    request("shutdown", 3)
 
 
 if __name__ == "__main__":

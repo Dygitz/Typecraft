@@ -9,6 +9,7 @@ import sys
 import time
 from urllib.parse import urlsplit
 
+from .decoration import EDGES, SHAPES, STYLES, letters
 from .document import PRESETS, Document
 
 _MAX_BYTES = 64 * 1024
@@ -16,14 +17,32 @@ _DESIGN = {"stem", "width", "spacing", "roundness", "soften", "slant", "contrast
 _SYSTEM = """Translate a font design request to JSON only, with no markdown.
 Return {"operations":[...]} with 1 to 16 changes. Treat a mood, occasion,
 genre or theme as a design brief, even when no measurements are supplied.
-Express it with a supported preset and a few concrete numeric settings.
+Use outline decorations for illustrative themes and concrete settings for proportions.
 For example, a Halloween poster could use narrow, heavy high-contrast letters:
 {"operations":[{"op":"set","key":"preset","value":"contrast"},
 {"op":"set","key":"stem","value":112},{"op":"set","key":"width","value":0.82},
 {"op":"set","key":"contrast","value":0.48},{"op":"set","key":"spacing","value":1.12},
-{"op":"set","key":"slant","value":6}]}.
+{"op":"set","key":"slant","value":6},
+{"op":"decorate","target":"uppercase","effect":"drips","size":125}]}.
+Design new motifs for creative requests. target is "uppercase", "lowercase",
+"all" or distinct case-sensitive letters like "AB". Use these operations:
+- For liquid, melting or Halloween, use drips. For sharp thorns use spikes.
+  size is 20..180 font units. Change size to shorten or lengthen an existing effect.
+- Invent any closed vector shape with absolute SVG path commands M L H V Q C Z.
+  Use the glyph ink box, x from 0 left to 100 right, y from 0 top to 100 bottom.
+  Coordinates may extend to -50..150. Close each contour with Z, even-odd fill.
+  Use at most 80 commands, 8 contours, 2048 characters. No XML or code.
+  "add" unions ink, "cut" subtracts it, "replace" redraws the entire glyph.
+  For example cut a diamond in I with
+  {"op":"decorate","target":"I","effect":"cut","path":"M50 32 L80 50 L50 68 L20 50 Z"}.
+- For custom repeated ornaments use "top" or "bottom", size 20..180 and a path
+  in a local 100x100 box. Attach at y=0, extend outward to y=100. E.g. horns:
+  {"op":"decorate","target":"all","effect":"top","size":100,"path":"M0 0 Q50 20 100 100 L100 0 Z"}.
+- Reusing an effect updates that layer on the target. Combine multiple motifs
+  of the same kind in one path. To remove all decorations from specific letters
+  use {"op":"clear","target":"AB"}. Preserve existing layers unless asked.
 Adapt the look to the request. For follow-up edits preserve unrelated settings.
-Never invent a preset, decoration or parameter. Use {"operations":[]} only
+Use only the documented operation types. Use {"operations":[]} only
 when no supported change fits the request.
 Use each parameter or letter/action pair once. Omit unchanged properties.
 For absolute values use {"op":"set","key":"width","value":1.1}.
@@ -64,6 +83,13 @@ def _edit_format():
         setting(choices("family"), {"type": "string"}),
         obj(op=choices("glyph"), glyph={"type": "string"},
             action=choices("slant", "advance"), value={"type": "number"}),
+        obj(op=choices("decorate"), target={"type": "string"}, effect=choices(*STYLES),
+            size={"type": "number"}),
+        obj(op=choices("decorate"), target={"type": "string"}, effect=choices(*SHAPES),
+            path={"type": "string"}),
+        obj(op=choices("decorate"), target={"type": "string"}, effect=choices(*EDGES),
+            path={"type": "string"}, size={"type": "number"}),
+        obj(op=choices("clear"), target={"type": "string"}),
     ]
     schema = obj(operations={"type": "array", "items": {"anyOf": edits}})
     return {"type": "json_schema", "json_schema": {
@@ -210,6 +236,13 @@ def _parse(data: bytes, document: Document) -> list[dict]:
                 target = op["key"]
             elif op["op"] == "glyph" and op["action"] in ("slant", "advance"):
                 target = (op["glyph"], op["action"])
+            elif op["op"] in ("decorate", "clear"):
+                scope = letters(op["target"])
+                targets = {("outline", op.get("effect"), c) for c in scope}
+                if seen & targets:
+                    raise ProviderError("The model edited one effect more than once. Try one shape at a time.")
+                seen.update(targets)
+                continue
             else:
                 raise ProviderError("The model proposed an unsupported edit. Try changing weight or width.")
             if target in seen:
@@ -232,6 +265,8 @@ def plan(prompt: str, snapshot: dict, config: dict, *, cancelled=lambda: False) 
     document = Document.from_dict(snapshot)
     context = {"prompt": prompt, "preset": document.preset,
                "design": {k: v for k, v in document.design.items() if k in _DESIGN}}
+    if document.decorations:
+        context["decorations"] = [dict(layer) for layer in document.decorations]
     payload = {
         "model": config["model"],
         "messages": [{"role": "system", "content": _SYSTEM},

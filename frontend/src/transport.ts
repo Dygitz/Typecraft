@@ -7,6 +7,8 @@ export interface FontDocument {
   family: string
   preset: string
   design: Record<string, number | string>
+  decorations?: { op: 'decorate'; target: string; effect: string; size?: number; path?: string }[]
+  locks?: Record<string, unknown>
   overrides: { glyph: string; op: 'slant' | 'advance'; value: number }[]
 }
 

@@ -3,7 +3,7 @@ import { desktop } from './desktop'
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowUp, Check, ChevronDown, Download, FolderOpen, Italic, MoveHorizontal,
-  Redo2, Save, Sparkle, Square, Undo2, X } from 'lucide-react'
+  Droplet, Redo2, Save, Sparkle, Square, Undo2, X } from 'lucide-react'
 import { Provider } from './Provider'
 import { Specimen } from './Specimen'
 import { Inspector } from './Inspector'
@@ -14,6 +14,7 @@ const suggestions = [
   ['Make it 10% wider', MoveHorizontal],
   ['Tilt the R by 12 degrees', Italic],
   ['Use rounded', Square],
+  ['Make a Halloween font', Droplet],
 ] as const
 
 function Studio() {
@@ -133,9 +134,11 @@ function Studio() {
             {exportOption('ttf')}
             {exportOption('otf')}
             {exportOption('woff2')}
-            <small>Variable · 400–700</small>
-            {exportOption('vttf')}
-            {exportOption('vwoff2')}
+            {s.document.decorations?.length
+              ? <small>Clear decorations for variable export</small>
+              : <><small>Variable · 400–700</small>
+                {exportOption('vttf')}
+                {exportOption('vwoff2')}</>}
           </div>}
         </div>
       </div>

@@ -98,7 +98,7 @@ export function useSession() {
       if (command.prompt) {
         const summary = state.revision === expectedRevision
           ? 'The design already matches.'
-          : name + ' · ' + state.document.preset
+          : [name, state.document.preset, ...new Set(state.document.decorations?.map(d => d.effect))].join(' · ')
         setTurns(old => [...old, { text: command.prompt!, revision: state.revision, summary }])
       }
       return true

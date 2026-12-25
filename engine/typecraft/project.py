@@ -12,7 +12,7 @@ from zlib import error as ZlibError
 from .document import Document, History
 from .prompt import plan
 
-VERSION = 2
+VERSION = 3
 MAX_BYTES = 2 * 1024 * 1024
 MAX_EVENTS = 1024
 _MANIFEST = "manifest.json"
@@ -36,7 +36,7 @@ def _replay(data: bytes) -> History:
         raise ValueError("Project nesting too deep") from exc
     if not isinstance(obj, dict) or type(obj.get("version")) is not int:
         raise ValueError("Missing Typecraft schema version")
-    if obj["version"] not in (1, VERSION):
+    if obj["version"] not in (1, 2, VERSION):
         raise ValueError(f"Unsupported Typecraft schema version {obj['version']}")
     fields = {"version", "engines", "initial", "events", "revision"}
     if obj.keys() - {"chat"} != fields or obj["engines"] != _ENGINES:
@@ -46,6 +46,8 @@ def _replay(data: bytes) -> History:
             or type(obj["revision"]) is not int or obj["revision"] != len(events)):
         raise ValueError("Invalid revision count")
     history = History(Document.from_dict(obj["initial"]))
+    if obj["version"] < 3 and history.current.decorations:
+        raise ValueError("Decorations require project version 3")
     if obj["version"] == 1 and history.current.locks:
         raise ValueError("Drawings require project version 2")
     chat = obj.get("chat", [])
@@ -65,6 +67,10 @@ def _replay(data: bytes) -> History:
             raise ValueError("Invalid project event")
         if event.keys() == {"action", "operations"} and event["action"] == "apply":
             operations = event["operations"]
+            if obj["version"] < 3 and isinstance(operations, list) and any(
+                isinstance(op, dict) and op.get("op") in ("decorate", "clear") for op in operations
+            ):
+                raise ValueError("Decorations require project version 3")
             if obj["version"] == 1 and isinstance(operations, list) and any(
                 isinstance(op, dict) and op.get("op") == "drawing" for op in operations
             ):

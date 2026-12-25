@@ -6,6 +6,8 @@ produce a partial edit. The document layer still validates the whole batch.
 
 import re
 
+from .decoration import letters
+
 
 class PromptError(ValueError):
     """The request needs clarification before it can change the project."""
@@ -130,11 +132,48 @@ def _edit(clause: str, design: dict) -> dict:
     raise PromptError(f'Unknown instruction “{clause}”. Try “make it 10% wider”.')
 
 
+def _ornament(text, document):
+    if re.fullmatch(r"(?:(?:make|create|design) (?:it |a )?)?(?:a )?halloween(?: font| theme| typeface)?",
+                    text, _FLAGS):
+        return [_set("preset", "contrast"), _set("stem", 112), _set("width", .82),
+                _set("contrast", .48), _set("spacing", 1.12), _set("slant", 6),
+                dict(op="decorate", target="uppercase", effect="drips", size=125)]
+    if text.lower() in ("clear decorations", "remove decorations", "remove all decorations"):
+        return [dict(op="clear", target="all")]
+    match = re.fullmatch(r"add (drips|spikes)(?: to (uppercase|lowercase|all|[a-z]+))?"
+                         r"(?: at ([0-9]{1,3}))?", text, _FLAGS)
+    if match:
+        effect, target, size = match.groups()
+        target = target or "uppercase"
+        if target.lower() in ("uppercase", "lowercase", "all"):
+            target = target.lower()
+        try:
+            letters(target)
+        except ValueError as exc:
+            raise PromptError(str(exc)) from None
+        if size and not 20 <= int(size) <= 180:
+            raise PromptError("Set the decoration size between 20 and 180.")
+        return [dict(op="decorate", target=target, effect=effect.lower(), size=int(size or 100))]
+    match = re.fullmatch(r"make (?:the )?(drips|spikes) (longer|shorter)", text, _FLAGS)
+    if match:
+        effect, direction = (s.lower() for s in match.groups())
+        change = 25 if direction == "longer" else -25
+        layers = [dict(d, size=max(20, min(180, d["size"] + change)))
+                  for d in document.get("decorations", []) if d["effect"] == effect]
+        if not layers:
+            raise PromptError(f"Add {effect} first.")
+        return layers
+    return None
+
+
 def plan(prompt: str, document: dict) -> list[dict]:
     """Return operations against a validated document snapshot, without mutating it."""
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 500:
         raise PromptError("Enter a prompt of 1–500 characters.")
     text = " ".join(prompt.split()).removesuffix(".")
+    ornament = _ornament(text, document)
+    if ornament:
+        return ornament
     clauses = re.split(r" *, *(?:and )?| and ", text, flags=_FLAGS)
     preset = document.get("preset", "geometric")
     operations = []
