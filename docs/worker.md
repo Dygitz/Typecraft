@@ -23,11 +23,13 @@ Read stdout continuously. Each message echoes `id` and `projectId`. Builds send 
 | `restore` | `revision` integer | Restore an earlier snapshot as a new revision. |
 | `export` | `format` of `ttf` (default) or `woff2` | Return the selected revision's compiled bytes. A cached TTF is identical to its preview. |
 | `save` | Optional boolean `includeChat` | Return `project`, a base64 .typecraft archive. Prompts are omitted by default. |
+| `model` | `prompt` and `provider` | Opt in to [model planning](providers.md) for this edit only. Validate and compile the result before committing. |
+| `credential` | `provider` and `secret` | Store or delete an OS keychain entry. An empty secret deletes the entry. Never record request frames. |
 | `open` | `project` base64 string | Validate the archive and compile its proof before replacing the history. The revision becomes the archive's saved revision. |
 | `cancel` | `targetId` string | Cancel the pending job by ID. The target receives `CANCELLED`. |
 | `shutdown` | None | Cancel outstanding work, acknowledge, finish any native call and exit. |
 
-A preview or export returns `font` as base64 and `format` as a lowercase string. Previews use TTF. Pass decoded data to the host's save dialog or FontFace API. Keep file paths and credentials outside the protocol.
+A preview or export returns `font` as base64 and `format` as a lowercase string. Previews use TTF. Pass decoded data to the host's save dialog or FontFace API. Only the dedicated credential request carries a key. Keep file paths outside the protocol.
 
 ## Concurrency and recovery
 

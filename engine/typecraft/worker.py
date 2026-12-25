@@ -9,7 +9,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from threading import Lock
 
-from . import project
+from . import project, provider
 from .compiler import compile_font
 from .document import Document, History, StaleRevision
 from .prompt import plan
@@ -17,6 +17,7 @@ from .prompt import plan
 MAX_FRAME = 8 * 1024 * 1024
 _BASE = {"id", "projectId", "method", "expectedRevision"}
 _PARAMS = {
+    "model": {"prompt", "provider"}, "credential": {"provider", "secret"},
     "state": set(), "prompt": {"prompt"}, "export": {"format"},
     "undo": set(), "redo": set(), "restore": {"revision"}, "reset": set(),
     "save": {"includeChat"}, "open": {"project"}, "cancel": {"targetId"}, "shutdown": set(),
@@ -131,6 +132,13 @@ class Worker:
                     return reply(self._error("NOT_PENDING", "No matching pending job"))
                 if r["expectedRevision"] != self.history.revision:
                     return reply(self._error("STALE_REVISION", "Read the current project before retrying"))
+                if method == "credential":
+                    # An OS credential prompt can block. Never hold the input lock
+                    # or put its secret into a job, history entry or response.
+                    if self._pending:
+                        return reply(self._error("BUSY", "Wait for the build to finish"))
+                    self._pool.submit(self._credential, reply, r.get("provider"), r.get("secret"))
+                    return
                 if method == "save":
                     data = project.dumps(self.history, include_chat=r.get("includeChat", False))
                     return reply(self._result(project=_encode(data)))
@@ -143,10 +151,21 @@ class Worker:
                 candidate, commit = self._prepare(r)
                 self._cancel()
                 job = self._pending = _Job(r, reply)
-                reply(dict(type="progress", stage="compiling", revision=self.history.revision))
+                stage = "planning" if method == "model" else "compiling"
+                reply(dict(type="progress", stage=stage, revision=self.history.revision))
                 job.future = self._pool.submit(self._build, job, candidate, commit, fmt)
             except (ValueError, RecursionError) as exc:
                 reply(self._error("INVALID_REQUEST", str(exc)))
+
+    def _credential(self, reply, config, secret):
+        try:
+            provider.credential(config, secret)
+        except Exception:
+            with self._lock:
+                reply(self._error("KEYCHAIN_FAILED", "Check provider settings and unlock the OS keychain."))
+        else:
+            with self._lock:
+                reply(self._result())
 
     def _prepare(self, r: dict) -> tuple[Document, Callable]:
         h = self.history
@@ -170,10 +189,31 @@ class Worker:
             return h.at(r["revision"]), lambda: h.restore(r["revision"], expected_revision=rev)
         if method == "reset":
             return Document("Orbit"), lambda: h.reset(expected_revision=rev)
-        return h.current, lambda: None  # export
+        return h.current, lambda: None  # export or snapshot for model planning
 
     def _build(self, job: _Job, candidate: Document, commit: Callable, fmt: str) -> None:
         try:
+            if job.request["method"] == "model":
+                r = job.request
+                try:
+                    ops = provider.plan(r.get("prompt"), candidate.to_dict(), r.get("provider"),
+                                        cancelled=lambda: self._pending is not job)
+                    candidate = candidate.apply(ops)
+                except Exception as exc:
+                    message = str(exc) if isinstance(exc, provider.ProviderError) else "Model planning failed"
+                    with self._lock:
+                        if self._pending is job:
+                            self._pending = None
+                            job.reply(self._error("PROVIDER_FAILED", message))
+                    return
+                with self._lock:
+                    if self._pending is not job:
+                        return
+                    job.reply(dict(type="progress", stage="compiling", revision=self.history.revision))
+                # Only validated edits enter the project, never the request or response.
+                def commit():
+                    self.history.apply(ops, expected_revision=r["expectedRevision"])
+
             data = _encode(self._compiler(candidate.to_dict(), fmt))
         except Exception as exc:
             with self._lock:
@@ -224,6 +264,7 @@ def main() -> None:
             except (ValueError, RecursionError):
                 request = None
             worker.submit(request, write)
+            del request, line  # Drop any credential frame before blocking for the next one.
     finally:
         worker.close(drain=True)
 

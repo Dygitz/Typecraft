@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowUp, Check, ChevronDown, Download, FolderOpen, Italic, MoveHorizontal,
   Redo2, Save, Sparkle, Square, Undo2, X } from 'lucide-react'
+import { Provider } from './Provider'
 import { Specimen } from './Specimen'
 import { Inspector } from './Inspector'
 import { download, readProject, useSession } from './session'
@@ -14,7 +15,7 @@ const suggestions = [
 ] as const
 
 function Studio() {
-  const { snapshot: s, run, busy, cancel, turns, dirty, error, setError } = useSession()
+  const { snapshot: s, run, busy, canCancel, cancel, turns, dirty, error, setError } = useSession()
   const [prompt, setPrompt] = useState('')
   const [panel, setPanel] = useState<'chat' | 'history'>('chat')
   const [selected, setSelected] = useState('A')
@@ -127,6 +128,8 @@ function Studio() {
               <p>{turn.text}</p><div><Sparkle />{turn.summary}</div><small>Revision {turn.revision}</small>
             </div>)}
         </div>
+        <Provider prompt={prompt} doc={s?.document} run={run} disabled={disabled} error={error}
+          onSent={() => { setPrompt(''); setPanel('chat') }} />
         <form className="composer" onSubmit={e => { e.preventDefault(); void send(prompt) }}>
           <textarea aria-label="Describe a change" placeholder="Describe a change…" maxLength={500}
             value={prompt} onChange={e => setPrompt(e.target.value)}
@@ -139,7 +142,7 @@ function Studio() {
         </form>
         <div className="status" role="status"><i className={busy ? 'working' : !s ? 'failed' : ''} />
           <span>{busy || (s ? 'Offline mode' : 'Engine unavailable')}</span>
-          {busy && s ? <button onClick={cancel}>Cancel</button> : s && <small>Rev {s.revision}</small>}
+          {busy && s && canCancel ? <button onClick={cancel}>Cancel</button> : s && <small>Rev {s.revision}</small>}
         </div>
       </aside>
       <Specimen snapshot={s} selected={selected} select={setSelected} />

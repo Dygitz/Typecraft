@@ -36,6 +36,7 @@ export function useSession() {
   const current = useRef<Snapshot | null>(null)
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
   const [busy, setBusy] = useState('Starting engine')
+  const [canCancel, setCanCancel] = useState(false)
   const [error, setError] = useState('')
   const [turns, setTurns] = useState<Turn[]>([])
   const [dirty, setDirty] = useState(false)
@@ -51,12 +52,15 @@ export function useSession() {
     active.current = id
     const valid = () => active.current === id && client.current === worker
     setError('')
-    setBusy(command.method === 'save' ? 'Saving project' : 'Preparing font')
+    setCanCancel(!['credential', 'save'].includes(command.method))
+    setBusy(command.method === 'credential' ? 'Accessing keychain'
+      : command.method === 'save' ? 'Saving project' : 'Preparing font')
     try {
       const result = await worker.request({ ...command, id, expectedRevision }, stage => {
         if (valid()) setBusy(stage.replaceAll('_', ' '))
       })
       if (!valid()) return false
+      if (command.method === 'credential') return true
       const { font, project, ...state } = result
       const name = state.document.family
       if (command.method === 'save') {
@@ -135,5 +139,5 @@ export function useSession() {
     }).catch(e => setError(e.message))
   }
 
-  return { snapshot, busy, error, setError, turns, dirty, run, cancel }
+  return { snapshot, busy, error, setError, turns, dirty, run, canCancel, cancel }
 }
