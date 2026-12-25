@@ -1,7 +1,9 @@
 import { formats, type Validation } from './exports'
 import { desktop, encode } from './desktop'
 import { useEffect, useRef, useState } from 'react'
-import { Client, type Input, type Result } from './transport'
+import { Client, WorkerError, type Input, type Result } from './transport'
+
+declare const __STUDIO_PROOF__: string
 
 type Command = Omit<Input, 'id' | 'expectedRevision'>
 export type Snapshot = Omit<Result, 'font' | 'project'> & {
@@ -20,7 +22,7 @@ export async function download(name: string, bytes: Uint8Array<ArrayBuffer>) {
   return true
 }
 
-function decode(data: string) {
+export function decode(data: string) {
   return Uint8Array.from(atob(data), c => c.charCodeAt(0))
 }
 
@@ -38,11 +40,17 @@ export function useSession() {
   const [canCancel, setCanCancel] = useState(false)
   const [error, setError] = useState('')
   const [turns, setTurns] = useState<Turn[]>([])
-  const [dirty, setDirty] = useState(false)
+  const [original, setOriginal] = useState<string | null>(null)
+  const [generatedDirty, setGeneratedDirty] = useState(false)
+  const [presetDirty, setDirty] = useState(false)
+
+  const [pendingDesign, setPendingDesign] = useState(false)
+  const dirty = presetDirty || generatedDirty || pendingDesign
 
   // One mutation at a time. Never switch the displayed revision until its
   // complete, validated bytes are available to the browser.
-  async function run(command: Command, onExport?: (report: Validation) => void) {
+  async function run(command: Command, onExport?: (report: Validation) => void,
+                     onStudio?: (result: Result) => Promise<void>) {
     const worker = client.current
     if (!worker || active.current) return false
     const before = current.current
@@ -60,6 +68,14 @@ export function useSession() {
       })
       if (!valid()) return false
       if (command.method === 'credential') return true
+      if (command.method === 'studio') {
+        if (!onStudio || !result.studio || result.revision !== expectedRevision) {
+          throw new Error('Unexpected design response.')
+        }
+        setCanCancel(false)
+        await onStudio(result)
+        return true
+      }
       const { font, project, ...state } = result
       const name = state.document.family
       if (command.method === 'save') {
@@ -103,7 +119,10 @@ export function useSession() {
       }
       return true
     } catch (e) {
-      if (valid()) setError(e instanceof Error ? e.message : String(e))
+      if (valid() && command.method === 'open' && command.project && e instanceof WorkerError &&
+          e.code === 'GENERATED_PROJECT') {
+        setOriginal(command.project)
+      } else if (valid()) setError(e instanceof Error ? e.message : String(e))
       return false
     } finally {
       if (valid()) {
@@ -133,7 +152,28 @@ export function useSession() {
           const check = await worker.request({
             method: 'export', id: crypto.randomUUID(), expectedRevision: 1, format: 'ttf',
           })
-          success = check.font === encode(proof.bytes)
+          if (check.font !== encode(proof.bytes)) return
+          const restored = await worker.request({
+            method: 'studio', action: 'open', id: crypto.randomUUID(),
+            expectedRevision: 1, project: __STUDIO_PROOF__,
+          })
+          if (!restored.project || !restored.font || restored.studio?.letters !== 'HO') return
+          const face = await new FontFace('GeneratedSmoke', decode(restored.font)).load()
+          const exported = await worker.request({
+            method: 'studio', action: 'export', complete: false, id: crypto.randomUUID(),
+            expectedRevision: 1, project: restored.project,
+          })
+          if (face.status !== 'loaded' || restored.font !== exported.font) return
+          // Exercise the actual editor and its FontFace loader in the packaged WebView.
+          setOriginal(restored.project)
+          for (let attempt = 0; attempt < 300; attempt++) {
+            await new Promise(resolve => setTimeout(resolve, 100))
+            const sample = document.querySelector<HTMLInputElement>('.original-sheet input[aria-label="Sample text"]')
+            if (sample?.value === 'HO' && document.querySelectorAll('.original-canvas .grid button').length === 2) {
+              success = true
+              break
+            }
+          }
         } finally {
           await desktop.invoke('finish_smoke', { success })
         }
@@ -169,5 +209,5 @@ export function useSession() {
     }).catch(e => setError(e.message))
   }
 
-  return { snapshot, busy, error, setError, turns, dirty, run, canCancel, cancel }
+  return { setPendingDesign, original, setOriginal, generatedDirty, setGeneratedDirty, snapshot, busy, error, setError, turns, dirty, run, canCancel, cancel }
 }

@@ -1,6 +1,10 @@
 # Portable projects
 
-For original glyphs from the [prompt-to-proof CLI](proof.md), use [generated projects and follow-up edits](revise.md). Those projects use format version 4 and currently open in the revision CLI.
+## Original lettering projects (version 4)
+
+Open a generated `.typecraft` file in the desktop studio or the [revision CLI](revise.md). Both rebuild the preview from the original source locally. No model connection is needed to reopen, undo, change locks or export a TTF. A proof can contain only a few letters plus space. The [worker](worker.md#original-lettering) checks the actual exported coverage before allowing a complete font download.
+
+The archive stores the design brief, initial outlines, locks and revision history. Each accepted expansion adds one `add` event mapping new characters to their paths and advances. Existing drawings and locks stay fixed. Older builds may reject projects with expansion events. Keep an earlier copy for compatibility. Desktop saves omit prompt history, but the brief may contain wording from the prompt. Review it before sharing.
 
 ## Preset projects
 

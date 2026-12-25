@@ -1,0 +1,71 @@
+.start-design, .groq { color: #ad3707 }
+.start-design svg { color: var(--orange) }
+.groq { margin-top: 4px; font-size: 13px; padding-left: 0 }
+.original-bar strong { max-width: 32vw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 14px; font-size: 19px; letter-spacing: -.6px; border-left: 1px solid var(--line) }
+.original-work { display: grid; grid-template-columns: clamp(324px,31vw,418px) minmax(0,1fr); min-height: 0 }
+.original-form { overflow: auto; border-right: 1px solid var(--line); padding: 20px 24px; line-height: 1.5 }
+.original-form .provider { width: auto; max-height: none; padding: 0; border: 0 }
+.original-form .choices { margin-top: 6px }
+.original-form .primary { margin: 0; display: flex; padding: 13px 8px }
+.original-form fieldset > p { color: var(--muted); margin-top: 5px; font-size: 13px }
+.original-form label { font-weight: 550 }
+.original-form input,.original-form textarea { font-weight: 400 }
+.original-form .status, .design-error { position: sticky; bottom: 0; border-radius: 8px; padding: 12px; margin-top: 10px; background: var(--peach) }
+.design-error { display: flex; align-items: center; color: #922709; font-size: 14px; justify-content: space-between }
+.original-form .status button { color: #a1350a; font-weight: 600 }
+.original-form details { margin-top: 6px; cursor: pointer }
+.decision small { color: #a3350c; letter-spacing: .12em }
+.decision h2 { font-size: 24px; margin-top: 12px }
+.decision p { margin: 12px 0 18px; color: var(--muted) }
+.decision button { width: 100%; margin-top: 6px }
+.original-canvas { padding: 10px clamp(18px,3vw,52px) 36px; overflow-wrap: anywhere }
+.original-sheet { border: 1px solid var(--line); border-radius: 10px; background: white; padding: 12px 20px 18px }
+.original-line { padding: .25em 0; line-height: 1.5; min-height: 2em; white-space: pre; text-align: center; overflow: auto; color: #121212; background: linear-gradient(transparent calc(50% - .36em), #ebe9e6 calc(50% - .36em), #ebe9e6 calc(50% - .36em + 1px), transparent calc(50% - .36em + 1px), transparent calc(50% + .36em), #ebe9e6 calc(50% + .36em), #ebe9e6 calc(50% + .36em + 1px), transparent calc(50% + .36em + 1px)) }
+.original-line .absent { color: #b84617; font: .65em/1 sans-serif }
+.original-sheet .row { min-height: 0; margin-top: 8px }
+.original-sheet input { padding: 9px 12px; border-radius: 6px; border: 1px solid var(--line); flex: 1; min-width: 120px }
+.original-sheet p { margin-top: 10px; color: #a1350a }
+.coverage { background: #e1dfdb; height: 4px; border-radius: 2px }
+.coverage div { height: 100%; background: var(--orange); border-radius: 2px }
+.original-canvas .grid { grid-template-columns: repeat(auto-fill,minmax(76px,1fr)) }
+.original-canvas .grid button:disabled { opacity: 1 }
+.original-canvas .grid small { display: flex; align-items: center; gap: 4px; height: 15px }
+.original-canvas .grid svg { width: 12px; color: #a1350a }
+.original-details { margin-top: 24px; line-height: 1.5; border-top: 1px solid var(--line) }
+.original-details .tabs { padding: 0; gap: 0 }
+.original-details p, .original-details li { margin: 10px 0 }
+.original-details ol { padding: 0; list-style: none }
+.original-details small { margin-right: 9px }
+.original-details dl > div { display: grid; grid-template-columns: 100px 1fr; margin-bottom: 6px }
+.original-details dt { font-weight: 600; text-transform: capitalize }
+.original-details dd { margin: 0 }
+.measurements { display: grid; grid-template-columns: repeat(auto-fit,minmax(116px,1fr)); margin-top: 22px; gap: 10px }
+.measurements strong { display: block; font-size: 22px }
+@media (max-width:880px) {
+  .original-work { display: flex; flex-direction: column }
+  .original-form { max-height: 55dvh; border: 0; padding: 16px }
+  .original-bar strong { font-size: 16px; padding-inline: 8px; max-width: 22vw }
+  .original-canvas { max-height: none }
+  .original-canvas .row { padding-block: 8px }
+  .original-details .tabs button { font-size: 14px; padding: 0 10px }
+  .original-form .provider .choices { flex-wrap: nowrap }
+}
+.seed-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px 16px; font-size: 14px }
+.seed-fields small, .seed-fields p { grid-column: 1 / -1; line-height: 1.4 }
+.seed-fields .absent { color: #a1350a }
+.seed-fields label { font-weight: 550 }
+.seed-fields input { margin-top: 6px; width: 100%; font-weight: 400 }
+.examples .suggest { padding: 12px 18px; line-height: 1.45; border-color: var(--line) }
+.examples b { width: 25%; font-size: clamp(18px, 3cqw, 30px); flex: none; font-weight: 400 }
+.original-form .provider > .primary:disabled { background: #f7b299; opacity: 1; color: #61250d }
+.original-form .provider select { display: block; margin-top: 6px; width: 100% }
+.original-form .provider code { white-space: pre-wrap; word-break: break-all }
+.original-form .provider details[open] { max-height: 190px; overflow: auto }
+.original-form .status, .design-error { z-index: 1 }
+@media (max-width: 530px) {
+  .seed-fields { grid-template-columns: 1fr }
+  .examples b { width: auto }
+  .examples .suggest { flex-direction: column; align-items: start; gap: 5px }
+  .original-canvas .row { font-size: 13px; gap: 4px }
+  .original-form { max-height: 50dvh }
+}

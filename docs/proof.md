@@ -1,5 +1,7 @@
 # Original lettering from a prompt
 
+For the desktop workflow see [New design](original-studio.md).
+
 Try a few letters before committing to an entire alphabet. This experimental command asks a model for a [design brief](design-brief.md), then asks it to draw the requested letters. Typecraft compiles a static TTF locally from those [original outlines](vector.md) and [renders a proof](specimen.md) from that file.
 
 Use the [developer setup](compiler.md#developer-setup) and an OpenAI-compatible chat model that can return JSON. The regular studio and offline CLI continue to edit preset-based projects. This command produces a subset. You can [review it locally or request a visual critique](review.md) before accepting corrections.

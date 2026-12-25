@@ -2,6 +2,8 @@
 
 **Ask a model** sends one instruction to a service you choose. The regular Send button, Enter key, design controls, history and exports continue to work offline. A model translates your request into editable [operations](document.md). Typecraft compiles the font locally.
 
+For original outlines choose [New design](original-studio.md). Both workflows use the same endpoint and keychain rules. **Use Groq settings** fills in the full endpoint and model without sending a request.
+
 ## Local service
 
 Start an OpenAI-compatible chat completions service on your computer. Load a model that can return JSON. In the studio, choose **Ask a model → Local**, enter the complete endpoint URL and model identifier, and try “Give this a heavier, slightly condensed poster style”. Review the outgoing settings and click **Send locally and apply**.

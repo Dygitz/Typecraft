@@ -58,6 +58,12 @@ def _seed(proof):
     return {"version": 1, "brief": brief, "approved": source, "locks": locks}
 
 
+def reference_letters(approved):
+    """Return the exact reference sequence for both disclosure and generation."""
+    order = dict.fromkeys("HOno" + COVERAGE)
+    return "".join(c for c in order if c in approved)[:_BATCH]
+
+
 def _missing(glyphs):
     return "".join(c for c in COVERAGE if c not in glyphs)
 
@@ -167,9 +173,7 @@ def expand_proof(proof: Path, config: dict | None, *, output: Path, resume: Path
     added = _resume(resume, seed) if resume is not None else {}
     source = seed["approved"]
     approved = source["glyphs"]
-    order = dict.fromkeys("HOno" + COVERAGE)
-    anchors = [c for c in order if c in approved][:_BATCH]
-    refs = {c: approved[c] for c in anchors}
+    refs = {c: approved[c] for c in reference_letters(approved)}
     output.mkdir(mode=0o700)
     for count in range(max_batches + 1):
         if cancelled():

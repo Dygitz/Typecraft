@@ -20,21 +20,18 @@ type Props = {
 
 const parameters = ['stem', 'width', 'spacing', 'roundness', 'soften', 'slant', 'contrast', 'a']
 
-export function Provider({ prompt, doc, run, disabled, error, onSent }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null)
+export function useModel(run: Props['run'], disabled: boolean) {
   const password = useRef<HTMLInputElement>(null)
   const [kind, setKind] = useState<ProviderConfig['kind']>('local')
   const [services, setServices] = useState({
     local: { endpoint: 'http://127.0.0.1:11434/v1/chat/completions', model: '' },
     cloud: { endpoint: '', model: '' },
   })
-  const [draft, setDraft] = useState('')
   const [hasKeyInput, setHasKeyInput] = useState(false)
   const [outcome, setOutcome] = useState('')
   const provider = { kind, ...services[kind] }
   const cloud = kind === 'cloud'
   const ready = !!(provider.endpoint && provider.model) && !disabled
-  const design = Object.fromEntries(Object.entries(doc?.design ?? {}).filter(([k]) => parameters.includes(k)))
 
   function clearKey() {
     if (password.current) password.current.value = ''
@@ -55,6 +52,49 @@ export function Provider({ prompt, doc, run, disabled, error, onSent }: Props) {
     const ok = await run({ method: 'credential', provider, secret })
     setOutcome(ok ? (remove ? 'Key deleted.' : 'Key saved in the OS keychain.') : 'error')
   }
+
+  const fields = <>
+        <div className="choices">
+          {(['local', 'cloud'] as const).map(mode =>
+            <button key={mode} aria-pressed={kind === mode} onClick={() => {
+              clearKey()
+              setKind(mode)
+            }}>{mode === 'local' ? 'Local' : 'Cloud'}</button>)}
+        </div>
+        <label>Chat completions URL
+          <input type="url" spellCheck={false} autoComplete="off" value={provider.endpoint}
+            maxLength={512} placeholder="https://api.example.com/v1/chat/completions"
+            onChange={e => update('endpoint', e.target.value)} />
+        </label>
+        <label>Model
+          <input autoComplete="off" spellCheck={false} maxLength={160} value={provider.model}
+            placeholder="Model identifier" onChange={e => update('model', e.target.value)} />
+        </label>
+        {cloud && <>
+          <button className="groq" onClick={() => {
+            clearKey()
+            setServices(old => ({ ...old, cloud: {
+              endpoint: 'https://api.groq.com/openai/v1/chat/completions', model: 'openai/gpt-oss-120b',
+            } }))
+          }}>Use Groq settings</button>
+          <label>API key for this URL
+            <input type="password" autoComplete="off" maxLength={1024} ref={password}
+              placeholder="Leave blank to use a saved key" onChange={e => setHasKeyInput(!!e.target.value)} />
+          </label>
+          <div className="key-actions">
+            <button disabled={!ready || !hasKeyInput} onClick={() => changeKey(false)}>Save to keychain</button>
+            <button disabled={!ready} onClick={() => changeKey(true)}>Delete saved key</button>
+          </div>
+        </>}
+  </>
+  return { fields, provider, cloud, ready, hasKeyInput, clearKey, outcome, setOutcome }
+}
+
+export function Provider({ prompt, doc, run, disabled, error, onSent }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [draft, setDraft] = useState('')
+  const { fields, provider, cloud, ready, hasKeyInput, clearKey, outcome, setOutcome } = useModel(run, disabled)
+  const design = Object.fromEntries(Object.entries(doc?.design ?? {}).filter(([k]) => parameters.includes(k)))
 
   async function send() {
     setOutcome('')
@@ -77,32 +117,7 @@ export function Provider({ prompt, doc, run, disabled, error, onSent }: Props) {
         <button aria-label="Close provider" onClick={() => dialog.current?.close()}><X /></button>
       </div>
       <fieldset disabled={disabled}>
-        <div className="choices">
-          {(['local', 'cloud'] as const).map(mode =>
-            <button key={mode} aria-pressed={kind === mode} onClick={() => {
-              clearKey()
-              setKind(mode)
-            }}>{mode === 'local' ? 'Local' : 'Cloud'}</button>)}
-        </div>
-        <label>Chat completions URL
-          <input type="url" spellCheck={false} autoComplete="off" value={provider.endpoint}
-            maxLength={512} placeholder="https://api.example.com/v1/chat/completions"
-            onChange={e => update('endpoint', e.target.value)} />
-        </label>
-        <label>Model
-          <input autoComplete="off" spellCheck={false} maxLength={160} value={provider.model}
-            placeholder="Model identifier" onChange={e => update('model', e.target.value)} />
-        </label>
-        {cloud && <>
-          <label>API key for this URL
-            <input type="password" autoComplete="off" maxLength={1024} ref={password}
-              placeholder="Leave blank to use a saved key" onChange={e => setHasKeyInput(!!e.target.value)} />
-          </label>
-          <div className="key-actions">
-            <button disabled={!ready || !hasKeyInput} onClick={() => changeKey(false)}>Save to keychain</button>
-            <button disabled={!ready} onClick={() => changeKey(true)}>Delete saved key</button>
-          </div>
-        </>}
+        {fields}
         <label>Prompt to send
           <textarea maxLength={500} rows={3} value={draft} placeholder="Try dripping capitals or cut a star into the I…"
             onChange={e => setDraft(e.target.value)} />
