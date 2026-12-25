@@ -1,8 +1,8 @@
 # Roadmap
 
-Typecraft's next goal is to turn an ordinary creative prompt into original, editable lettering. For example, start with “hand-painted signs for a haunted carnival”, review a few letters, then ask “keep the capitals and soften the lowercase”. Save the project, reopen it offline and export the same design.
+Typecraft can turn an ordinary creative prompt into original, editable lettering. For example, start with “hand-painted signs for a haunted carnival”, review a few letters, then ask “keep the capitals and soften the lowercase”. Save the project, reopen it offline and export the same design.
 
-The [desktop studio](../README.md#local-studio) already edits a preset, applies custom [decorations](decorations.md) and exports fonts. Generating a new alphabet from scratch is a separate development track. Each linked issue records its current status. A working engine API can land before the desktop interface.
+The [desktop studio](../README.md#local-studio) already edits a preset, applies custom [decorations](decorations.md) and exports fonts. Choose [New design](original-studio.md) to generate original outlines instead. Each linked issue records its current status. Visual review and optical spacing are available as CLI tools.
 
 ## From a prompt to a proof
 

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowUp, Check, ChevronDown, Download, FolderOpen, Italic, MoveHorizontal,
   Droplet, Redo2, Save, Sparkle, Square, Undo2, X } from 'lucide-react'
+import { OriginalStudio } from './OriginalStudio'
 import { Provider } from './Provider'
 import { Specimen } from './Specimen'
 import { Inspector } from './Inspector'
@@ -18,7 +19,8 @@ const suggestions = [
 ] as const
 
 function Studio() {
-  const { snapshot: s, run, busy, canCancel, cancel, turns, dirty, error, setError } = useSession()
+  const session = useSession()
+  const { snapshot: s, run, busy, canCancel, cancel, turns, dirty, error, setError } = session
   const [prompt, setPrompt] = useState('')
   const [panel, setPanel] = useState<'chat' | 'history'>('chat')
   const [selected, setSelected] = useState('A')
@@ -94,6 +96,8 @@ function Studio() {
   }
 
   const toggle = (key: typeof menu) => setMenu(key === menu ? null : key)
+  if (session.original !== null) return <OriginalStudio session={session} initial={session.original} />
+
   return <>
     <header>
       <h1><svg width="36" height="30" viewBox="0 0 36 30" aria-hidden="true">
@@ -113,6 +117,8 @@ function Studio() {
       <button title="Undo" aria-label="Undo" disabled={disabled || !s?.canUndo} onClick={() => run({ method: 'undo' })}><Undo2 /></button>
       <button title="Redo" aria-label="Redo" disabled={disabled || !s?.canRedo} onClick={() => run({ method: 'redo' })}><Redo2 /></button>
       <div className="actions">
+        <button className="start-design" disabled={disabled} aria-label="New design" title="Design from a prompt"
+          onClick={() => { setError(''); setMenu(null); session.setOriginal('') }}><Sparkle /><span>New design</span></button>
         <input hidden type="file" ref={picker} accept=".typecraft" aria-label="Project file"
           onChange={e => { void open(e.target.files?.[0]); e.target.value = '' }} />
         <button disabled={disabled} aria-label="Open project" onClick={() => desktop ? void open() : picker.current?.click()}><FolderOpen /><span>Open</span></button>

@@ -34,7 +34,7 @@ The host starts its sibling typecraft-worker executable and exchanges newline-de
 
 ## Offline check
 
-Run `typecraft --smoke-test` in a graphical session. The app loads the initial font, submits a width edit, saves, resets, reopens the project, verifies the loaded FontFace and compares the TTF export against the preview before exiting. Success prints `TYPECRAFT_SMOKE_OK`. The test uses only in-memory documents.
+Run `typecraft --smoke-test` in a graphical session. The app loads the initial font, submits a width edit, saves, resets, reopens the project, verifies the loaded FontFace and compares the TTF export against the preview before exiting. It also opens an original lettering archive, loads its TTF and compares the exported proof byte for byte. Success prints `TYPECRAFT_SMOKE_OK`. The test uses only in-memory documents.
 
 CI installs the Debian package in a new Ubuntu image, checks that Python is absent, then runs the installed WebView with networking disabled. A separate worker test checks editable archives, locked letters, both exports, restart and cleanup. To repeat the installation check from the repository root with Docker and a release build, run
 

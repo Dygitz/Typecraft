@@ -9,7 +9,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from threading import Lock
 
-from . import project, provider
+from . import project, provider, studio
 from .compiler import FORMATS, compile_font
 from .document import Document, History, StaleRevision
 from .prompt import plan
@@ -34,7 +34,9 @@ def _validate(r: dict) -> None:
     method = r.get("method")
     if not _id(r.get("id")) or not _id(r.get("projectId")):
         raise ValueError("Expected nonempty id and projectId strings of at most 128 characters")
-    if not isinstance(method, str) or method not in _PARAMS or r.keys() - _BASE - _PARAMS[method]:
+    if method == "studio":
+        studio.validate(r, _BASE)
+    elif not isinstance(method, str) or method not in _PARAMS or r.keys() - _BASE - _PARAMS[method]:
         raise ValueError("Unknown method or unexpected request fields")
     if type(r.get("expectedRevision")) is not int or r["expectedRevision"] < 0:
         raise ValueError("Expected a nonnegative expectedRevision")
@@ -147,6 +149,12 @@ class Worker:
                 if method == "save":
                     data = project.dumps(self.history, include_chat=r.get("includeChat", False))
                     return reply(self._result(project=_encode(data)))
+                if method == "studio":
+                    self._cancel()
+                    job = self._pending = _Job(r, reply)
+                    reply(dict(type="progress", stage="Preparing lettering", revision=self.history.revision))
+                    job.future = self._pool.submit(self._studio, job)
+                    return
                 fmt = r.get("format", "ttf")
                 if method == "export" and fmt == "ttf" and self._proof is not None:
                     return reply(self._result(font=self._proof, format="ttf", glyphs=self._glyphs,
@@ -160,8 +168,41 @@ class Worker:
                 stage = "planning" if method == "model" else "compiling"
                 reply(dict(type="progress", stage=stage, revision=self.history.revision))
                 job.future = self._pool.submit(self._build, job, candidate, commit, fmt)
+            except project.GeneratedProject as exc:
+                reply(self._error("GENERATED_PROJECT", str(exc)))
             except (ValueError, RecursionError) as exc:
                 reply(self._error("INVALID_REQUEST", str(exc)))
+
+    def _studio(self, job: _Job) -> None:
+        def progress(stage):
+            with self._lock:
+                if self._pending is job:
+                    job.reply(dict(type="progress", stage=stage, revision=self.history.revision))
+
+        try:
+            archive, font, view = studio.run(job.request, cancelled=lambda: self._pending is not job,
+                                             progress=progress)
+            result = dict(project=_encode(archive), font=_encode(font), format="ttf", studio=view)
+        except Exception as exc:
+            with self._lock:
+                if self._pending is job:
+                    self._pending = None
+                    code = "PROVIDER_FAILED" if isinstance(exc, provider.ProviderError) else "BUILD_FAILED"
+                    message = str(exc) if isinstance(exc, ValueError) else "Could not build the lettering proof."
+                    job.reply(self._error(code, message))
+            return
+        with self._lock:
+            if self._pending is not job:
+                return
+            self._pending = None
+            if job.request["expectedRevision"] != self.history.revision:
+                return job.reply(self._error("STALE_REVISION", "Project changed during compilation"))
+            # The studio never changes the preset history or its cached proof.
+            event = self._result(**result)
+            frame = dict(event, id=job.request["id"], projectId=self._project_id)
+            if len(json.dumps(frame, separators=(",", ":"))) + 1 > MAX_FRAME:
+                return job.reply(self._error("BUILD_FAILED", "Project too large. Try a smaller selection."))
+            job.reply(event)
 
     def _credential(self, reply, config, secret):
         try:

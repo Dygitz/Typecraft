@@ -12,10 +12,32 @@ export interface FontDocument {
   overrides: { glyph: string; op: 'slant' | 'advance'; value: number }[]
 }
 
+export type StudioAction = 'new' | 'open' | 'edit' | 'expand' | 'undo' | 'redo' | 'lock' | 'unlock' | 'export'
+export interface Original {
+  family: string
+  brief: { concept: string; metrics: Record<string, number>; strokes: string; counters: string
+    terminals: string; motifs: string[]; constraints: string[] }
+  letters: string
+  locks: string
+  references: string
+  glyphs: Record<string, { advance: number; path: string }>
+  revision: number
+  history: { revision: number; label: string }[]
+  canUndo: boolean
+  canRedo: boolean
+  missing: string
+  issues: { code: string; glyphs: string; message: string; severity: 'error' | 'warning' }[]
+}
 export interface Input {
   id: string
-  method: 'drawing' | 'model' | 'credential' | 'state' | 'prompt' | 'undo' | 'redo' | 'export' | 'cancel' | 'shutdown' | 'save' | 'open' | 'reset' | 'restore'
+  method: 'studio' | 'drawing' | 'model' | 'credential' | 'state' | 'prompt' | 'undo' | 'redo' | 'export' | 'cancel' | 'shutdown' | 'save' | 'open' | 'reset' | 'restore'
   expectedRevision: number
+  action?: StudioAction
+  family?: string
+  sample?: string
+  batches?: number
+  letters?: string
+  complete?: boolean
   revision?: number
   includeChat?: boolean
   provider?: ProviderConfig
@@ -33,6 +55,7 @@ export interface Result {
   projectId: string
   type: 'result'
   revision: number
+  studio?: Original
   document: FontDocument
   history: { revision: number; label: string }[]
   canUndo: boolean
@@ -49,6 +72,10 @@ interface Pending {
   resolve: (result: Result) => void
   reject: (error: Error) => void
   onProgress?: Progress
+}
+
+export class WorkerError extends Error {
+  constructor(readonly code: string, message: string) { super(message) }
 }
 
 export class Client {
@@ -85,7 +112,7 @@ export class Client {
     }
     this.pending.delete(reply.id)
     if (reply.type === 'result') job.resolve(reply)
-    else job.reject(new Error(reply.message || 'The worker could not complete this request.'))
+    else job.reject(new WorkerError(reply.code, reply.message || 'The worker could not complete this request.'))
   }
 
   request(input: Input, onProgress?: Progress): Promise<Result> {

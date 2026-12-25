@@ -43,7 +43,7 @@ def _json(data):
 
 
 def generate_proof(prompt: str, config: dict, *, family: str, sample: str,
-                   output: Path, cancelled=lambda: False) -> dict:
+                   output: Path, cancelled=lambda: False, progress=lambda stage: None) -> dict:
     """Request a brief and glyphs, then write a new proof directory. Return its report."""
     letters = _letters(sample)
     validate_family(family)
@@ -61,7 +61,9 @@ def generate_proof(prompt: str, config: dict, *, family: str, sample: str,
     with ExitStack() as cleanup:
         output.mkdir(mode=0o700)
         cleanup.callback(output.rmdir)
+        progress("Planning the design")
         brief = design_brief(prompt, config, cancelled=cancelled)
+        progress("Drawing the sample")
         response = provider._complete(config, _DRAW, {
             "prompt": prompt, "brief": brief, "letters": letters,
         }, cancelled=cancelled)
@@ -70,7 +72,8 @@ def generate_proof(prompt: str, config: dict, *, family: str, sample: str,
         if (response.keys() != {"glyphs"} or not isinstance(response["glyphs"], dict)
                 or response["glyphs"].keys() != set(letters)):
             raise provider.ProviderError("The model must draw exactly these letters: " + letters)
-        source = {"family": family, "glyphs": response["glyphs"]}
+        source = {"family": family, "glyphs": {c: response["glyphs"][c] for c in letters}}
+        progress("Compiling the proof")
         ttf = compile_vector(source)
         png, report = render_specimen(ttf, sample)
         if any(issue["code"] in {"missing", "blank"} for issue in report["issues"]):

@@ -114,6 +114,18 @@ def exercise(proc):
     points = [p for c in decorated["glyphs"]["H"]["current"]["contours"] for p in c["points"]]
     if min(p["y"] for p in points) > -80:
         raise RuntimeError("Packaged worker did not draw the Halloween drips")
+    archive = Path(__file__).with_name("smoke.typecraft.b64").read_text(encoding="ascii").strip()
+    proof = request("studio", 3, key="generated", action="open", project=archive)
+    if proof["studio"]["letters"] != "HO" or proof["studio"]["revision"] != 0:
+        raise RuntimeError("Missing original lettering proof")
+    locked = request("studio", 3, key="lock", action="lock", letters="H", project=proof["project"])
+    subset = request("studio", 3, key="subset", action="export", complete=False, project=locked["project"])
+    if subset["studio"]["locks"] != "H" or subset["studio"]["revision"] != 1:
+        raise RuntimeError("Missing saved lettering edit")
+    if subset["font"] != proof["font"] or not base64.b64decode(subset["font"]).startswith(b"\x00\x01\x00\x00"):
+        raise RuntimeError("Generated proof TTF changed during export")
+    if request("export", 3, key="preset")["font"] != decorated["font"]:
+        raise RuntimeError("Studio changed the current preset")
     request("shutdown", 3)
 
 

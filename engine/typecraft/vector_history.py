@@ -6,6 +6,7 @@ from threading import Lock
 from . import provider
 from .director import validate_brief
 from .document import StaleRevision
+from .expand import COVERAGE
 from .proof import _DRAW
 from .vector import _outline, compile_vector
 
@@ -43,6 +44,14 @@ class VectorHistory:
     @property
     def revision(self):
         return len(self._events)
+
+    @property
+    def can_undo(self):
+        return bool(self._undo)
+
+    @property
+    def can_redo(self):
+        return bool(self._redo)
 
     @property
     def source(self):
@@ -98,13 +107,19 @@ class VectorHistory:
             if event.keys() == {"locks"}:
                 _selection(event["locks"], glyphs)
                 candidate = (source, frozenset(event["locks"]))
-            elif event.keys() - {"prompt"} == {"glyphs"} and isinstance(event["glyphs"], dict):
+            elif event.keys() == {"add"} or event.keys() - {"prompt"} == {"glyphs"}:
                 if "prompt" in event:
                     prompt = event["prompt"]
                     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 500:
                         raise ValueError("Invalid saved prompt")
-                edits = event["glyphs"]
-                self._targets(list(edits))
+                edits = event.get("add", event.get("glyphs"))
+                if not isinstance(edits, dict) or not edits:
+                    raise ValueError("Expected nonempty glyph changes.")
+                if "add" in event:
+                    if not edits.keys() <= set(COVERAGE) - glyphs.keys() or len(glyphs) + len(edits) > 256:
+                        raise ValueError("Expansion may only add new printable ASCII characters.")
+                else:
+                    self._targets(list(edits))
                 updated = {**source, "glyphs": glyphs | edits}
                 if replay:
                     # Validate every historical path, including discarded branches,
@@ -149,6 +164,19 @@ class VectorHistory:
         with self._mutex:
             self._check(expected_revision)
             self._apply({"action": "redo"})
+
+    def extend(self, additions: dict, *, expected_revision: int):
+        """Keep existing drawings and locks. One accepted expansion is one undo step."""
+        if not isinstance(additions, dict):
+            raise ValueError("Expected additional glyphs")
+        with self._mutex:
+            self._check(expected_revision)
+            initial = self._state[0]
+            additions = deepcopy(additions)
+        compile_vector({**initial, "glyphs": initial["glyphs"] | additions})
+        with self._mutex:
+            self._check(expected_revision)
+            self._apply({"add": additions})
 
     def apply(self, glyphs: dict, *, expected_revision: int, prompt: str | None = None,
               cancelled=lambda: False):

@@ -24,6 +24,10 @@ _ENGINES = {
 }
 
 
+class GeneratedProject(ValueError):
+    """A preset reader was given an original lettering archive."""
+
+
 def _unique(pairs):
     result = dict(pairs)
     if len(result) != len(pairs):
@@ -40,7 +44,7 @@ def _replay(data: bytes, *, allow_generated=False) -> History | VectorHistory:
         raise ValueError("Missing Typecraft schema version")
     generated = obj["version"] == VECTOR_VERSION
     if generated and not allow_generated:
-        raise ValueError("Open generated project version 4 with python -m typecraft.revise")
+        raise GeneratedProject("Open generated project version 4 with python -m typecraft.revise")
     if not generated and obj["version"] not in (1, 2, VERSION):
         raise ValueError(f"Unsupported Typecraft schema version {obj['version']}")
     if obj.get("engines") != _ENGINES:
