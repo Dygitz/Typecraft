@@ -1,0 +1,27 @@
+[package]
+name = "typecraft"
+version = "0.1.0"
+description = "Local typeface design studio"
+edition = "2021"
+license = "MIT"
+authors = ["Typecraft contributors"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+base64 = "0.22"
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+base64 = "0.22"
+tempfile = "3"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.dev]
+debug = 0

@@ -1,3 +1,4 @@
+import { desktop } from './desktop'
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowUp, Check, ChevronDown, Download, FolderOpen, Italic, MoveHorizontal,
@@ -53,9 +54,11 @@ function Studio() {
   }
 
   async function open(file?: File) {
-    if (!file || (dirty && !confirm('Replace unsaved changes with this project?'))) return
+    if (!desktop && !file) return
+    if (dirty && !confirm('Replace unsaved changes with this project?')) return
     try {
-      if (await run({ method: 'open', project: await readProject(file) })) {
+      const project = desktop ? await desktop.invoke<string | null>('open_project') : await readProject(file!)
+      if (project !== null && await run({ method: 'open', project })) {
         setPanel('history')
         setPrompt('')
         setNotice('Project opened')
@@ -85,7 +88,7 @@ function Studio() {
       <div className="actions">
         <input hidden type="file" ref={picker} accept=".typecraft" aria-label="Project file"
           onChange={e => { void open(e.target.files?.[0]); e.target.value = '' }} />
-        <button disabled={disabled} aria-label="Open project" onClick={() => picker.current?.click()}><FolderOpen /><span>Open</span></button>
+        <button disabled={disabled} aria-label="Open project" onClick={() => desktop ? void open() : picker.current?.click()}><FolderOpen /><span>Open</span></button>
         <div className="dropdown">
           <button disabled={disabled} aria-label="Save project" onClick={() => toggle('save')} aria-expanded={menu === 'save'}>
             <Save /><span>Save project</span>
@@ -93,7 +96,7 @@ function Studio() {
           {menu === 'save' && <div className="popover">
             {[false, true].map(includeChat => <button key={String(includeChat)} onClick={async () => {
               setMenu(null)
-              if (await run({ method: 'save', includeChat })) setNotice('Project downloaded')
+              if (await run({ method: 'save', includeChat })) setNotice(desktop ? 'Project saved' : 'Project downloaded')
             }}>{includeChat ? 'Include prompt text' : 'Save without prompt text'}</button>)}
           </div>}
         </div>
@@ -101,7 +104,7 @@ function Studio() {
           <button className="primary" disabled={disabled} onClick={() => toggle('export')} aria-expanded={menu === 'export'}><Download />Export</button>
           {menu === 'export' && s && <div className="popover">
             <small>Revision {s.revision}</small>
-            <button onClick={() => { setMenu(null); download(family + '.ttf', s.bytes) }}>TTF · Desktop</button>
+            <button onClick={() => { setMenu(null); void download(family + '.ttf', s.bytes).catch(e => setError(String(e))) }}>TTF · Desktop</button>
             <button onClick={() => { setMenu(null); void run({ method: 'export', format: 'woff2' }) }}>WOFF2 · Web</button>
           </div>}
         </div>

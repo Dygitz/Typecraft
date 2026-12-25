@@ -1,0 +1,95 @@
+"""Exercise the packaged worker with no source paths or external executables."""
+
+import argparse
+import base64
+import json
+import os
+import select
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Timer
+
+
+def smoke(executable):
+    with TemporaryDirectory(prefix="typecraft-test-") as directory:
+        env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR") if k in os.environ}
+        env.update(HOME=directory, TMPDIR=directory, TEMP=directory, TMP=directory,
+                   PATH=directory, OPENBLAS_NUM_THREADS="1")
+
+        def launch():
+            return subprocess.Popen(
+                [str(executable.resolve())], cwd=directory, env=env,
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                text=True, encoding="utf-8",
+            )
+
+        with launch() as proc:
+            timer = Timer(240, proc.kill)
+            timer.start()
+            try:
+                exercise(proc)
+                if proc.wait(timeout=10) != 0:
+                    raise RuntimeError("Worker exited unsuccessfully")
+            finally:
+                timer.cancel()
+                if proc.poll() is None:
+                    proc.kill()
+
+        if sys.platform == "linux":
+            with launch() as proc:
+                try:
+                    # A killed one-file loader must not orphan its Python child.
+                    # Keep stdin open so the child can't exit just because of EOF.
+                    print(json.dumps(dict(id="1", method="state", expectedRevision=0,
+                                          projectId="smoke")), file=proc.stdin, flush=True)
+                    if not select.select([proc.stdout], [], [], 45)[0]:
+                        raise RuntimeError("Worker did not start")
+                    if json.loads(proc.stdout.readline())["type"] != "result":
+                        raise RuntimeError("Worker restart failed")
+                finally:
+                    proc.kill()
+                proc.wait(timeout=10)
+                if not select.select([proc.stdout], [], [], 10)[0] or proc.stdout.read(1):
+                    raise RuntimeError("Worker survived loader termination")
+
+
+def exercise(proc):
+    def request(method, rev, **params):
+        frame = dict(id=method, method=method, projectId="smoke", expectedRevision=rev, **params)
+        print(json.dumps(frame), file=proc.stdin, flush=True)
+        for line in proc.stdout:
+            event = json.loads(line)
+            if event["id"] != method or event["projectId"] != "smoke":
+                raise RuntimeError("Unexpected worker reply")
+            if event["type"] == "result":
+                return event
+            if event["type"] != "progress":
+                raise RuntimeError(f"{method}: {event.get('message')}")
+        raise RuntimeError(f"Worker stopped during {method}")
+
+    first = request("prompt", 0, prompt="Create a geometric font called Vega")
+    if not base64.b64decode(first["font"], validate=True).startswith(b"\x00\x01\x00\x00"):
+        raise RuntimeError("Missing TrueType preview")
+    drawing = first["glyphs"]["R"]["current"]
+    drawing["advance"] += 15
+    edited = request("drawing", 1, glyph="R", drawing=drawing)
+    archive = request("save", 2)["project"]
+    request("reset", 2)
+    reopened = request("open", 3, project=archive)
+    if reopened["glyphs"]["R"]["current"]["advance"] != drawing["advance"]:
+        raise RuntimeError("Saved glyph metrics changed")
+    if reopened["document"] != edited["document"] or reopened["revision"] != 2:
+        raise RuntimeError("Reopened project differs from original")
+    web = request("export", 2, format="woff2")
+    if not base64.b64decode(web["font"], validate=True).startswith(b"wOF2"):
+        raise RuntimeError("Missing WOFF2 export")
+    request("shutdown", 2)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("executable", type=Path)
+    smoke(parser.parse_args().executable)
+    print("Frozen worker passed preview, save, reopen, export and shutdown.")

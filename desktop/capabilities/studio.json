@@ -1,0 +1,6 @@
+{
+  "identifier": "studio",
+  "description": "Bundled main window only. File dialogs and the worker are controlled by Rust.",
+  "windows": ["main"],
+  "permissions": []
+}
